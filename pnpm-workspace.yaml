@@ -1,2 +1,2 @@
 minimumReleaseAgeExclude:
-  - '@openvertice/bot-sdk@0.1.0'
+  - '@openvertice/bot-sdk@0.1.0 || 0.1.1'

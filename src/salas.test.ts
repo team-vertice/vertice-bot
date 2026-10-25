@@ -39,6 +39,44 @@ describe("escolherSala", () => {
     assert.match(escolha.erro, /PATIO/);
   });
 
+  it("a sala de voz de quem chamou ganha da sala atual e do VERTICE_CANAL", () => {
+    assert.deepEqual(
+      escolherSala({
+        salas,
+        autorVoz: "musica",
+        preferidas: ["PATIO", "PATIO"],
+        origem: "PATIO",
+      }),
+      { code: "MUSICA" },
+    );
+  });
+
+  it("o que o comando pediu ganha da sala de quem chamou", () => {
+    assert.deepEqual(
+      escolherSala({ salas, pedida: "PATIO", autorVoz: "MUSICA", origem: "MUSICA" }),
+      { code: "PATIO" },
+    );
+  });
+
+  it("sala de quem chamou que não está liberada é ignorada", () => {
+    assert.deepEqual(
+      escolherSala({
+        salas,
+        autorVoz: "VARANDA",
+        preferidas: ["MUSICA"],
+        origem: "PATIO",
+      }),
+      { code: "MUSICA" },
+    );
+  });
+
+  it("sem ninguém na voz (autorVoz nulo), a ordem antiga continua", () => {
+    assert.deepEqual(
+      escolherSala({ salas, autorVoz: null, preferidas: ["PATIO"], origem: "MUSICA" }),
+      { code: "PATIO" },
+    );
+  });
+
   it("sem pedido, a sala atual ganha do VERTICE_CANAL", () => {
     assert.deepEqual(
       escolherSala({ salas, preferidas: ["MUSICA", "PATIO"], origem: "PATIO" }),

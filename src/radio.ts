@@ -11,10 +11,11 @@
 //   !entrar [sala]       entra na sala de voz sem tocar nada
 //   !sair                sai da voz e limpa a fila
 //
-// A sala de voz sai do próprio canal de texto: `!play` em `#musica` entra na
-// sala de voz `MUSICA` (mesmo código ou nome). Se não casar, o bot entra nas
-// salas liberadas até achar uma **com gente** — o gateway de bots não diz onde
-// cada pessoa está. `!play <link> sala` força uma sala.
+// A sala de voz segue esta ordem: a que o comando pediu (`!play <link> sala`);
+// a sala de voz em que **quem chamou** está (`mensagem.autorVoz`, um retrato do
+// evento); a sala em que o bot já está; `VERTICE_CANAL`; e a sala de mesmo
+// código/nome do canal de texto (`!play` em `#musica` → `MUSICA`). Se nada
+// decidir, ele entra nas liberadas até achar uma **com gente**.
 //
 // O `@bot` funciona em qualquer canal, inclusive nos que têm prefixo
 // (`@maiconbot play <link>`). O prefixo do comando é o do canal, configurado no
@@ -78,6 +79,8 @@ interface Contexto {
   responder: Responder;
   /** Código do canal de texto de origem. */
   canal: string;
+  /** Sala de voz em que quem chamou estava (`mensagem.autorVoz`), se estava em alguma. */
+  autorVoz: string | null;
   /** Tudo o que veio depois do nome do comando. */
   resto: string;
 }
@@ -140,9 +143,9 @@ async function entrarNaSala(code: string): Promise<EntradaNaVoz | null> {
 }
 
 /**
- * Sem sala definida, entra nas liberadas até achar uma **com gente** — é o mais
- * perto de "o canal onde a pessoa está": o gateway de bots não entrega presença,
- * só os pares da sala em que o próprio bot acabou de entrar.
+ * Sem sala definida, entra nas liberadas até achar uma **com gente** — o último
+ * recurso quando nem o `autorVoz` (a sala de quem chamou) decidiu: o gateway só
+ * entrega os pares da sala em que o próprio bot acabou de entrar.
  */
 async function procurarSalaComGente(origem: string): Promise<string | null> {
   const salas = salasDeVoz();
@@ -174,16 +177,19 @@ async function procurarSalaComGente(origem: string): Promise<string | null> {
 }
 
 /**
- * A sala onde tocar: o pedido explícito, a sala atual, `VERTICE_CANAL` ou a
- * sala de mesmo nome do canal de texto. Sem nenhuma dessas, procura gente.
+ * A sala onde tocar: o pedido explícito, a sala de voz de quem chamou, a sala
+ * atual, `VERTICE_CANAL` ou a sala de mesmo nome do canal de texto. Sem nenhuma
+ * dessas, procura gente.
  */
 async function resolverDestino(
   pedida: string | undefined,
   origem: string,
+  autorVoz: string | null = null,
 ): Promise<{ code: string } | { erro: string }> {
   const escolha = escolherSala({
     salas: salasDeVoz(),
     pedida,
+    autorVoz,
     preferidas: [voz.canal, CANAL_FIXO],
     origem,
   });
@@ -195,7 +201,7 @@ async function resolverDestino(
 const acoes: Record<string, Acao> = {
   play: {
     descricao: "toca um link, uma playlist ou busca pelo nome [sala]",
-    async executar({ responder, canal, resto }) {
+    async executar({ responder, canal, autorVoz, resto }) {
       const { pedido, sala } = separarPlay(resto, (token) =>
         Boolean(acharSala(salasDeVoz(), token)),
       );
@@ -217,7 +223,7 @@ const acoes: Record<string, Acao> = {
         );
         return;
       }
-      const escolha = await resolverDestino(sala, canal);
+      const escolha = await resolverDestino(sala, canal, autorVoz);
       if ("erro" in escolha) {
         await responder(escolha.erro);
         return;
@@ -313,10 +319,10 @@ const acoes: Record<string, Acao> = {
   },
 
   entrar: {
-    descricao: "entra na sala de voz [sala]",
-    async executar({ responder, canal, resto }) {
+    descricao: "entra na sala de voz [sala]; sem argumento, na de quem chamou",
+    async executar({ responder, canal, autorVoz, resto }) {
       const sala = resto.split(/\s+/).filter(Boolean)[0];
-      const escolha = await resolverDestino(sala, canal);
+      const escolha = await resolverDestino(sala, canal, autorVoz);
       if ("erro" in escolha) {
         await responder(escolha.erro);
         return;
@@ -353,6 +359,8 @@ for (const [nome, acao] of Object.entries(acoes)) {
     await acao.executar({
       responder: contexto.responder,
       canal: contexto.canal.code,
+      // O evento diz em que sala de voz o autor estava ao mandar o comando.
+      autorVoz: contexto.mensagem.autorVoz?.code ?? null,
       resto: contexto.resto,
     });
   });
@@ -363,7 +371,12 @@ const jaTratadas = new Set<string>();
 const NOMES = Object.keys(acoes);
 
 /** Roda um comando que chegou fora do caminho normal (`/` sem prefixo, `@bot`). */
-function despachar(texto: string, canal: string, id: string | null): void {
+function despachar(
+  texto: string,
+  canal: string,
+  id: string | null,
+  autorVoz: string | null,
+): void {
   if (id && jaTratadas.has(id)) return;
   const achado = comandoEm(texto, NOMES);
   if (!achado) return;
@@ -379,6 +392,7 @@ function despachar(texto: string, canal: string, id: string | null): void {
     .executar({
       responder: (resposta) => bot.enviar(canal, resposta),
       canal,
+      autorVoz,
       resto: achado.resto,
     })
     .catch((erro) => console.error(`[${achado.nome}] ${mensagemDe(erro)}`));
@@ -393,7 +407,7 @@ bot.on("message.created", (mensagem) => {
   // Canal com prefixo `/`: o `bot.command` já tratou. Aqui é o canal **sem**
   // prefixo, onde o SDK vê o token `/play` e não casa com o comando `play`.
   if (prefixoDe(canal) === "/") return;
-  despachar(texto, canal, mensagem.id);
+  despachar(texto, canal, mensagem.id, mensagem.autorVoz?.code ?? null);
 });
 
 // `mention` atravessa o prefixo do canal: é o que faz o comando valer em
@@ -406,7 +420,7 @@ bot.on("mention", (mensagem) => {
   const prefixo = prefixoDe(canal);
   // Mensagem que já passou pelo prefixo foi tratada pelo `bot.command`.
   if (prefixo && texto.startsWith(prefixo)) return;
-  despachar(semMencao(texto), canal, mensagem.id);
+  despachar(semMencao(texto), canal, mensagem.id, mensagem.autorVoz?.code ?? null);
 });
 
 bot.on("voice.peer.joined", ({ nome }) => console.log(`entrou ${nome}`));

@@ -1,0 +1,22 @@
+# Dependências e artefatos locais: a imagem instala/gera os seus.
+node_modules
+dist
+
+# Segredos e configuração de máquina: entram por `env_file` no compose.
+.env
+.env.*
+!.env.example
+.npmrc
+
+# Ruído de editor e do git.
+.git
+.gitignore
+.vscode
+.idea
+*.log
+
+# O Dockerfile e os arquivos do compose não precisam estar na imagem.
+Dockerfile
+docker-compose.yml
+docker-compose.*.yml
+.dockerignore

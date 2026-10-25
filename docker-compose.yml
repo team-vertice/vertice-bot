@@ -1,0 +1,60 @@
+# Rádio do Vértice em container.
+#
+#   cp .env.example .env      # e preencha VERTICE_BOT_TOKEN
+#   docker compose up -d --build
+#   docker compose logs -f bot
+#
+# O bot não abre porta (é cliente do gateway e da voz), então não há `ports:`
+# nem healthcheck HTTP — o log é o painel.
+
+name: vertice-bot
+
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODE_VERSION: ${NODE_VERSION:-24-bookworm-slim}
+        PNPM_VERSION: ${PNPM_VERSION:-11.24.0}
+    image: vertice-bot:latest
+    container_name: vertice-bot
+
+    # Token e sala padrão vêm do `.env` (o mesmo arquivo que o `npm start` lê).
+    env_file:
+      - .env
+
+    environment:
+      # Dentro do container `localhost` é o próprio container, e o `.env` traz
+      # `VERTICE_URL=http://localhost:8080`: usar aquele valor aqui quebraria a
+      # conexão. O padrão vira o host que roda o compose; para um servidor em
+      # outra máquina, defina `VERTICE_URL_DOCKER` no `.env`.
+      VERTICE_URL: ${VERTICE_URL_DOCKER:-http://host.docker.internal:8080}
+
+    # Faz `host.docker.internal` resolver também no Linux (`host-gateway`); no
+    # Docker Desktop ele já existe.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    # O bot trata SIGTERM (sai da voz e fecha o gateway): dá tempo de avisar o
+    # servidor antes do `SIGKILL`.
+    stop_grace_period: 15s
+    # `init` coloca um PID 1 de verdade na frente do Node (zumbis do ffmpeg).
+    init: true
+    restart: unless-stopped
+
+    # O log já sai com data/hora; um teto evita encher o disco do host.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # WebRTC do container para a máquina anfitriã pode não achar um candidato
+    # alcançável quando o Vértice não oferece STUN/TURN. Se o bot entrar na sala
+    # e não sair som, troque o bloco acima por rede de host:
+    #
+    # network_mode: host
+    #
+    # Com `network_mode: host` não há `extra_hosts` e o `VERTICE_URL` do `.env`
+    # (`http://localhost:8080`) volta a valer.

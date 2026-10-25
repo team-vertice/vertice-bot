@@ -2,7 +2,8 @@
 
 Bot de voz do Vértice: entra na sala, toca o **áudio do YouTube** (link, playlist
 ou busca pelo nome) e atende `!play`, `!pause`, `!resume` e `!playlist` — em
-qualquer canal de texto em que ele possa escutar.
+qualquer canal de texto em que ele possa escutar. Sem argumento de sala, ele
+entra na sala de voz de quem chamou (`autorVoz` do evento).
 
 É um projeto à parte do SDK (`../bot-service-sdk`): aqui mora o processo do bot,
 com a fila, o player e os comandos. Do SDK vem `Bot`, `Voz` e o transporte do
@@ -86,8 +87,13 @@ aí o `VERTICE_URL` do `.env` (`http://localhost:8080`) volta a valer.
 | `!pause` | pausa (a track continua no ar, em silêncio) |
 | `!resume` | volta de onde parou |
 | `!playlist` | mostra a sala, o que está tocando e as próximas 15 |
-| `!entrar [sala]` | entra na voz sem tocar nada |
+| `!entrar [sala]` | entra na voz sem tocar nada (sem argumento, na sala de quem chamou) |
 | `!sair` | sai da voz e limpa a fila |
+
+- **A sala de quem chamou manda**: o evento da mensagem traz `autorVoz` — a sala
+  de voz em que o autor estava ao escrever — e o bot entra nela sem precisar de
+  argumento. Vale para `!play` e `!entrar`; `!play <link> OUTRA` ainda força
+  outra sala.
 
 - **Prefixo** é o do canal, no painel (`!`, `?`, `/`…). Com `/` lá, o mesmo
   comando vira `/play` e aparece no autocompletar do compositor — o bot anuncia
@@ -98,23 +104,28 @@ aí o `VERTICE_URL` do `.env` (`http://localhost:8080`) volta a valer.
 
 ## Onde ele toca
 
-O protocolo de bots **não diz onde cada pessoa está** (o gateway entrega as
-mensagens e, da voz, só os eventos da sala em que o próprio bot está). Então a
-sala é escolhida nesta ordem (`src/salas.ts` + `src/radio.ts`):
+`message.created` e `mention` trazem **`autorVoz`**: a sala de voz em que quem
+escreveu estava naquele instante (`null` = fora da voz). É um retrato do evento,
+não presença ao vivo — da voz o gateway só entrega os eventos da sala em que o
+próprio bot está. Com isso, `!play` escrito de dentro de uma chamada entra
+direto na sala de quem pediu. A ordem completa (`src/salas.ts` + `src/radio.ts`):
 
 1. a sala pedida no comando (`!play … patio`);
-2. a sala em que o bot já está;
-3. `VERTICE_CANAL`;
-4. a sala de voz com **mesmo código ou nome** do canal de texto de origem
+2. a sala de voz em que **quem chamou** estava (`mensagem.autorVoz`) — se ela
+   estiver liberada para o bot;
+3. a sala em que o bot já está;
+4. `VERTICE_CANAL`;
+5. a sala de voz com **mesmo código ou nome** do canal de texto de origem
    (`!play` em `#musica` → `MUSICA`);
-5. **entra nas salas liberadas até achar uma com gente** (salas só com bots não
-   contam) — é o mais perto de "o canal da pessoa";
-6. a única sala liberada;
-7. se nada disso decidir, responde ensinando:
+6. **entra nas salas liberadas até achar uma com gente** (salas só com bots não
+   contam) — para quando ninguém que pediu está na voz;
+7. a única sala liberada;
+8. se nada disso decidir, responde ensinando:
    `não sei em qual sala tocar: diga no comando (ex.: !play <link> PATIO)`.
 
-No passo 5 o bot entra e sai de salas vazias até achar alguém (leva ~1 s): quem
-estiver lá vê o bot entrar/sair uma vez. Trocar de sala limpa a fila.
+Trocar de sala limpa a fila — inclusive quando o passo 2 arrasta o bot para a
+sala de quem chamou. No passo 6 o bot entra e sai de salas vazias até achar
+alguém (leva ~1 s): quem estiver lá vê o bot entrar/sair uma vez.
 
 ## Como o áudio sai
 
@@ -166,8 +177,12 @@ src/
 - **Playlist**: o bot pega a primeira página (**50 faixas**).
 - **Busca**: pega o primeiro vídeo que não seja ao vivo. Se não for o que a
   pessoa queria, é só ser mais específico ou mandar o link.
-- **`!play` troca de sala** só quando a sala pedida é diferente; nesse caso a
-  fila é limpa (não mistura áudio em salas diferentes).
+- **`!play` troca de sala** quando a sala escolhida é diferente — inclusive
+  quando ela vem do `autorVoz` (a sala de quem chamou); nesse caso a fila é
+  limpa (não mistura áudio em salas diferentes).
+- **`autorVoz` é um retrato**: vale a sala em que a pessoa estava *no instante
+  da mensagem*. Se ela sair da voz logo depois (ou a sala não estiver liberada
+  para o bot), a escolha cai para as pistas seguintes.
 - O áudio depende do CDN do YouTube: vídeo privado, bloqueado por região ou
   removido cai em `não consegui tocar "…"` e a fila segue para a próxima.
 - `@roamhq/wrtc` é dependência opcional do SDK; aqui está declarada também, e o

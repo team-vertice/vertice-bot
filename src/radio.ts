@@ -23,7 +23,7 @@
 // Variáveis no `.env` (modelo: `.env.example`); `VERTICE_CANAL` é opcional e
 // serve de sala padrão.
 import "./ambiente.ts";
-import { Bot, Voz, criarTransporteWrtc, type EntradaNaVoz } from "vertice-sdk";
+import { Bot, Voz, criarTransporteWrtc, type EntradaNaVoz } from "@openvertice/bot-sdk";
 import { comandoEm, semMencao, separarPlay } from "./comandos.ts";
 import { acharSala, escolherSala, type SalaDeVoz } from "./salas.ts";
 import { Tocador } from "./tocador.ts";

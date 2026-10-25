@@ -47,6 +47,35 @@ npm run build             # opcional: gera dist/ (JS + .d.ts)
 node dist/radio.js        # depois do build
 ```
 
+## Docker
+
+O `Dockerfile` monta uma imagem Node 24 (Debian, por causa do binário glibc do
+`@roamhq/wrtc`) com o `ffmpeg` e as dependências de produção; o
+`docker-compose.yml` sobe o bot lendo o mesmo `.env`:
+
+```bash
+cp .env.example .env        # e preencha VERTICE_BOT_TOKEN
+docker compose up -d --build
+docker compose logs -f bot  # o bot não abre porta: o log é o painel
+docker compose down
+```
+
+Não há etapa de build na imagem: o Node 24 roda os `.ts` direto, e o `dist/`
+local fica de fora pelo `.dockerignore`. O `.env` também não entra na imagem —
+ele é lido pelo compose (`env_file`).
+
+**Rede.** Dentro do container, `localhost` é o próprio container, então o
+compose aponta `VERTICE_URL` para `http://host.docker.internal:8080` (o
+`extra_hosts` faz esse nome resolver até no Linux). Servidor em outro lugar:
+
+```ini
+VERTICE_URL_DOCKER=https://vertice.exemplo.com
+```
+
+Se o bot entrar na sala e **não sair som** (WebRTC do container para a máquina
+anfitriã sem STUN/TURN alcançável), troque o serviço para `network_mode: host` —
+aí o `VERTICE_URL` do `.env` (`http://localhost:8080`) volta a valer.
+
 ## Comandos
 
 | Comando | O que faz |

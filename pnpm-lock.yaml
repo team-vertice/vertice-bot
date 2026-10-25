@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@openvertice/bot-sdk':
-        specifier: ^0.1.1
-        version: 0.1.1
+        specifier: ^0.2.0
+        version: 0.2.0
       '@roamhq/wrtc':
         specifier: ^0.10.0
         version: 0.10.0
@@ -30,8 +30,8 @@ packages:
   '@bufbuild/protobuf@2.16.0':
     resolution: {integrity: sha512-FWa0sPlqYGJgpTs6OxBRcL/AW4JT0OIO+W1ajerluoTVh8CV0B7XM1qsNCRgnkSCkRCgOICKHRQlY17jrsm0+Q==}
 
-  '@openvertice/bot-sdk@0.1.1':
-    resolution: {integrity: sha512-wFvAXmJqt0fAuZmBBmX1lWZ1sZAzOkpbD1DzKsAEREua3VXcnAP2T80eK7NWNB79fgKE/KQD7D0DOQ4WFY2yDw==}
+  '@openvertice/bot-sdk@0.2.0':
+    resolution: {integrity: sha512-h1PN0DD42Bfkx18D2E3wsYdDKt8J95a4Xull3+2DyP+yeTQYHLiYhivydi8ubPa/pYtSuMwYicnlsSlH+PPJ7g==}
     engines: {node: '>=22'}
 
   '@roamhq/wrtc-darwin-arm64@0.10.0':
@@ -216,7 +216,7 @@ snapshots:
 
   '@bufbuild/protobuf@2.16.0': {}
 
-  '@openvertice/bot-sdk@0.1.1':
+  '@openvertice/bot-sdk@0.2.0':
     optionalDependencies:
       '@roamhq/wrtc': 0.10.0
 

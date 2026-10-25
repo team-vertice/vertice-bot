@@ -1,0 +1,330 @@
+{
+  "communities": {
+    "0": [
+      "src_comandos",
+      "src_comandos_comandoem",
+      "src_comandos_comandolido",
+      "src_comandos_pedidodeplay",
+      "src_comandos_semmencao",
+      "src_comandos_separarplay",
+      "src_comandos_test",
+      "src_comandos_test_acoes",
+      "src_radio",
+      "src_radio_acao",
+      "src_radio_acoes",
+      "src_radio_avisar",
+      "src_radio_bot",
+      "src_radio_contexto",
+      "src_radio_despachar",
+      "src_radio_duracaode",
+      "src_radio_encerrar",
+      "src_radio_entrarnasala",
+      "src_radio_esperarsaida",
+      "src_radio_fonte",
+      "src_radio_jatratadas",
+      "src_radio_mensagemde",
+      "src_radio_nomes",
+      "src_radio_prefixode",
+      "src_radio_procurarsalacomgente",
+      "src_radio_resolverdestino",
+      "src_radio_responder",
+      "src_radio_salasdevoz",
+      "src_radio_tocador",
+      "src_radio_voz",
+      "src_radio_youtube"
+    ],
+    "1": [
+      "ref_node_stream",
+      "src_tocador",
+      "src_tocador_dadosdoquadro",
+      "src_tocador_estadodotocador",
+      "src_tocador_fontecomdados",
+      "src_tocador_fontecomdados_ondata",
+      "src_tocador_fontedeaudio",
+      "src_tocador_fontedeaudio_createtrack",
+      "src_tocador_fontedefaixas",
+      "src_tocador_fontedefaixas_abrir",
+      "src_tocador_opcoesdotocador",
+      "src_tocador_silencio",
+      "src_tocador_tocador",
+      "src_tocador_tocador_atual",
+      "src_tocador_tocador_constructor",
+      "src_tocador_tocador_desligar",
+      "src_tocador_tocador_enfileirar",
+      "src_tocador_tocador_enviarquadro",
+      "src_tocador_tocador_estado",
+      "src_tocador_tocador_fecharfaixa",
+      "src_tocador_tocador_ligar",
+      "src_tocador_tocador_parar",
+      "src_tocador_tocador_pausar",
+      "src_tocador_tocador_proxima",
+      "src_tocador_tocador_proximas",
+      "src_tocador_tocador_retomar",
+      "src_tocador_tocador_tique",
+      "src_youtube_faixa"
+    ],
+    "2": [
+      "package",
+      "package_author",
+      "package_dependencies",
+      "package_dependencies_openvertice_bot_sdk",
+      "package_dependencies_roamhq_wrtc",
+      "package_dependencies_youtubei_js",
+      "package_description",
+      "package_devdependencies",
+      "package_devdependencies_types_node",
+      "package_devdependencies_typescript",
+      "package_keywords",
+      "package_license",
+      "package_main",
+      "package_name",
+      "package_type",
+      "package_version",
+      "ref_openvertice_bot_sdk",
+      "ref_roamhq_wrtc",
+      "ref_types_node",
+      "ref_typescript"
+    ],
+    "3": [
+      "tsconfig",
+      "tsconfig_compileroptions",
+      "tsconfig_compileroptions_declaration",
+      "tsconfig_compileroptions_declarationmap",
+      "tsconfig_compileroptions_exactoptionalpropertytypes",
+      "tsconfig_compileroptions_lib",
+      "tsconfig_compileroptions_module",
+      "tsconfig_compileroptions_moduleresolution",
+      "tsconfig_compileroptions_nouncheckedindexedaccess",
+      "tsconfig_compileroptions_outdir",
+      "tsconfig_compileroptions_rewriterelativeimportextensions",
+      "tsconfig_compileroptions_rootdir",
+      "tsconfig_compileroptions_skiplibcheck",
+      "tsconfig_compileroptions_sourcemap",
+      "tsconfig_compileroptions_strict",
+      "tsconfig_compileroptions_target",
+      "tsconfig_compileroptions_types",
+      "tsconfig_compileroptions_verbatimmodulesyntax",
+      "tsconfig_exclude",
+      "tsconfig_include"
+    ],
+    "4": [
+      "ref_node_assert",
+      "ref_node_child_process",
+      "ref_node_test",
+      "ref_youtubei_js",
+      "src_tocador_test",
+      "src_tocador_test_abrir",
+      "src_tocador_test_esperar",
+      "src_tocador_test_faixa",
+      "src_tocador_test_fontefalsa",
+      "src_tocador_test_pcm",
+      "src_tocador_test_sosilencio",
+      "src_tocador_test_youtubefalso",
+      "src_youtube",
+      "src_youtube_cliente",
+      "src_youtube_extrair",
+      "src_youtube_opcoesdoyoutube",
+      "src_youtube_resolvido",
+      "src_youtube_test"
+    ],
+    "5": [
+      "src_salas",
+      "src_salas_acharsala",
+      "src_salas_escolha",
+      "src_salas_escolhersala",
+      "src_salas_listarsalas",
+      "src_salas_pedidodesala",
+      "src_salas_saladevoz",
+      "src_salas_semacento",
+      "src_salas_test",
+      "src_salas_test_salas"
+    ],
+    "6": [
+      "src_youtube_youtube",
+      "src_youtube_youtube_abrir",
+      "src_youtube_youtube_buscar",
+      "src_youtube_youtube_constructor",
+      "src_youtube_youtube_dalista",
+      "src_youtube_youtube_partes",
+      "src_youtube_youtube_playlist",
+      "src_youtube_youtube_resolver",
+      "src_youtube_youtube_video",
+      "src_youtube_youtube_yt"
+    ],
+    "7": [
+      "package_scripts",
+      "package_scripts_build",
+      "package_scripts_radio",
+      "package_scripts_start",
+      "package_scripts_test",
+      "package_scripts_typecheck"
+    ],
+    "8": [
+      "ref_node_fs",
+      "ref_node_process",
+      "src_ambiente"
+    ],
+    "9": [
+      "build",
+      "build_sh__entry"
+    ]
+  },
+  "cohesion": {
+    "0": 0.0967741935483871,
+    "1": 0.1164021164021164,
+    "2": 0.1,
+    "3": 0.1,
+    "4": 0.13071895424836602,
+    "5": 0.35555555555555557,
+    "6": 0.4,
+    "7": 0.3333333333333333,
+    "8": 0.6666666666666666,
+    "9": 1.0
+  },
+  "gods": [
+    {
+      "id": "src_tocador_tocador",
+      "label": "Tocador",
+      "degree": 18
+    },
+    {
+      "id": "tsconfig_compileroptions",
+      "label": "compilerOptions",
+      "degree": 17
+    },
+    {
+      "id": "src_youtube_youtube",
+      "label": "YouTube",
+      "degree": 11
+    },
+    {
+      "id": "src_youtube_faixa",
+      "label": "Faixa",
+      "degree": 8
+    },
+    {
+      "id": "src_radio_procurarsalacomgente",
+      "label": "procurarSalaComGente()",
+      "degree": 6
+    },
+    {
+      "id": "src_salas_acharsala",
+      "label": "acharSala()",
+      "degree": 6
+    },
+    {
+      "id": "src_salas_escolhersala",
+      "label": "escolherSala()",
+      "degree": 6
+    },
+    {
+      "id": "package_scripts",
+      "label": "scripts",
+      "degree": 6
+    },
+    {
+      "id": "src_comandos_comandoem",
+      "label": "comandoEm()",
+      "degree": 4
+    },
+    {
+      "id": "src_radio_resolverdestino",
+      "label": "resolverDestino()",
+      "degree": 4
+    }
+  ],
+  "surprises": [
+    {
+      "source": "OpcoesDoTocador",
+      "target": "Faixa",
+      "source_files": [
+        "src/tocador.ts",
+        "src/youtube.ts"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "references",
+      "why": "peripheral node `OpcoesDoTocador` unexpectedly reaches hub `Faixa`"
+    },
+    {
+      "source": "procurarSalaComGente()",
+      "target": "acharSala()",
+      "source_files": [
+        "src/radio.ts",
+        "src/salas.ts"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "bridges separate communities"
+    },
+    {
+      "source": "resolverDestino()",
+      "target": "escolherSala()",
+      "source_files": [
+        "src/radio.ts",
+        "src/salas.ts"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "bridges separate communities"
+    },
+    {
+      "source": "Tocador",
+      "target": "Faixa",
+      "source_files": [
+        "src/tocador.ts",
+        "src/youtube.ts"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "references",
+      "why": "cross-file semantic connection"
+    },
+    {
+      "source": "despachar()",
+      "target": "comandoEm()",
+      "source_files": [
+        "src/radio.ts",
+        "src/comandos.ts"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "cross-file semantic connection"
+    }
+  ],
+  "questions": [
+    {
+      "type": "bridge_node",
+      "question": "Why does `@openvertice/bot-sdk` connect `Community 2` to `Community 0`?",
+      "why": "High betweenness centrality (0.158) - this node is a cross-community bridge."
+    },
+    {
+      "type": "isolated_nodes",
+      "question": "What connects `@roamhq/wrtc`, `@types/node`, `typescript` to the rest of the system?",
+      "why": "3 weakly-connected nodes found - possible documentation gaps or missing edges."
+    },
+    {
+      "type": "low_cohesion",
+      "question": "Should `Community 0` be split into smaller, more focused modules?",
+      "why": "Cohesion score 0.0967741935483871 - nodes in this community are weakly interconnected."
+    },
+    {
+      "type": "bridge_node",
+      "question": "Why does `Tocador` connect `Community 1` to `Community 0`, `Community 4`?",
+      "why": "High betweenness centrality (0.156) - this node is a cross-community bridge."
+    },
+    {
+      "type": "low_cohesion",
+      "question": "Should `Community 1` be split into smaller, more focused modules?",
+      "why": "Cohesion score 0.1164021164021164 - nodes in this community are weakly interconnected."
+    },
+    {
+      "type": "bridge_node",
+      "question": "Why does `YouTube` connect `Community 6` to `Community 0`, `Community 4`?",
+      "why": "High betweenness centrality (0.096) - this node is a cross-community bridge."
+    },
+    {
+      "type": "low_cohesion",
+      "question": "Should `Community 2` be split into smaller, more focused modules?",
+      "why": "Cohesion score 0.1 - nodes in this community are weakly interconnected."
+    }
+  ]
+}

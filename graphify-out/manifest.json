@@ -1,0 +1,80 @@
+{
+  "build.sh": {
+    "mtime": 1792900597.49785,
+    "seen": 1792948504.4915392,
+    "ast_hash": "d150effbc5a52dfa715d7d5a866b55ec",
+    "semantic_hash": "d150effbc5a52dfa715d7d5a866b55ec"
+  },
+  "package.json": {
+    "mtime": 1792947595.666955,
+    "seen": 1792948504.4915447,
+    "ast_hash": "44f3616b79d06c4752370543ede8f415",
+    "semantic_hash": "44f3616b79d06c4752370543ede8f415"
+  },
+  "src/ambiente.ts": {
+    "mtime": 1792890140.1090922,
+    "seen": 1792948504.4915478,
+    "ast_hash": "65cd2f68824b16c55224110bf29ed53a",
+    "semantic_hash": "65cd2f68824b16c55224110bf29ed53a"
+  },
+  "src/comandos.test.ts": {
+    "mtime": 1792895469.0385184,
+    "seen": 1792948504.4915497,
+    "ast_hash": "e9e43e78b782064b5ee5bfd51fbe7f35",
+    "semantic_hash": "e9e43e78b782064b5ee5bfd51fbe7f35"
+  },
+  "src/comandos.ts": {
+    "mtime": 1792895423.4300995,
+    "seen": 1792948504.4915512,
+    "ast_hash": "506b13dbf6f1a80229c56b71e00c05d6",
+    "semantic_hash": "506b13dbf6f1a80229c56b71e00c05d6"
+  },
+  "src/radio.ts": {
+    "mtime": 1792899838.4068513,
+    "seen": 1792948504.4915528,
+    "ast_hash": "d593550f49532bf10bdb30907b984535",
+    "semantic_hash": "d593550f49532bf10bdb30907b984535"
+  },
+  "src/salas.test.ts": {
+    "mtime": 1792894645.3230486,
+    "seen": 1792948504.4915545,
+    "ast_hash": "29ae792d5715246663e5e8cd781b0528",
+    "semantic_hash": "29ae792d5715246663e5e8cd781b0528"
+  },
+  "src/salas.ts": {
+    "mtime": 1792894636.2949686,
+    "seen": 1792948504.4915562,
+    "ast_hash": "7352a2bc1afcd306816413d95300fae4",
+    "semantic_hash": "7352a2bc1afcd306816413d95300fae4"
+  },
+  "src/tocador.test.ts": {
+    "mtime": 1792893441.0038912,
+    "seen": 1792948504.4915576,
+    "ast_hash": "41c77a6b172b76d16d8fdcefe501e920",
+    "semantic_hash": "41c77a6b172b76d16d8fdcefe501e920"
+  },
+  "src/tocador.ts": {
+    "mtime": 1792893405.591559,
+    "seen": 1792948504.4915595,
+    "ast_hash": "d65d66c3a719a3456f4da62f5967ed99",
+    "semantic_hash": "d65d66c3a719a3456f4da62f5967ed99"
+  },
+  "src/youtube.test.ts": {
+    "mtime": 1792893442.795908,
+    "seen": 1792948504.4915612,
+    "ast_hash": "fb15c614dbdee8ae355c205d919a2b19",
+    "semantic_hash": "fb15c614dbdee8ae355c205d919a2b19"
+  },
+  "src/youtube.ts": {
+    "mtime": 1792895520.4989915,
+    "seen": 1792948504.4915628,
+    "ast_hash": "1952cf685ee7a4414a1a6aac74847f8c",
+    "semantic_hash": "1952cf685ee7a4414a1a6aac74847f8c"
+  },
+  "tsconfig.json": {
+    "mtime": 1792894751.9119978,
+    "seen": 1792948504.4915645,
+    "ast_hash": "8ea10722a71f8db981a01d91a43eced3",
+    "semantic_hash": "8ea10722a71f8db981a01d91a43eced3"
+  }
+}

@@ -15,7 +15,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@openvertice/bot-sdk": "^0.2.2",
+    "@openvertice/bot-sdk": "^0.3.1",
     "@roamhq/wrtc": "^0.10.0",
     "youtubei.js": "^18.3.0"
   },

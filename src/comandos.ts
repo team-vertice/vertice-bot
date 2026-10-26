@@ -40,15 +40,22 @@ export interface PedidoDePlay {
  * `!play <link|termo> [sala]`: o último token é a sala só quando ele existe
  * entre as salas liberadas — assim `!play legião urbana` busca a frase inteira
  * em vez de tratar "urbana" como sala.
+ *
+ * `ehCodigo` cobre o bot com o curinga, em que a sala pode ter nascido depois da
+ * conexão e não estar na lista: aí o código vale, mas **só quando o pedido é um
+ * link** — é o que separa `!play https://… NOVA` de `!play legião urbana`.
  */
 export function separarPlay(
   resto: string,
   ehSala: (token: string) => boolean,
+  ehCodigo: (token: string) => boolean = () => false,
 ): PedidoDePlay {
   const partes = resto.trim().split(/\s+/).filter(Boolean);
   const ultima = partes.at(-1);
-  if (partes.length > 1 && ultima && ehSala(ultima)) {
-    return { pedido: partes.slice(0, -1).join(" "), sala: ultima };
+  if (partes.length > 1 && ultima) {
+    const pedido = partes.slice(0, -1).join(" ");
+    if (ehSala(ultima) || (/^https?:\/\//i.test(pedido) && ehCodigo(ultima)))
+      return { pedido, sala: ultima };
   }
   return { pedido: partes.join(" ") };
 }

@@ -93,4 +93,23 @@ describe("separarPlay", () => {
   it("vazio não vira pedido", () => {
     assert.deepEqual(separarPlay("   ", ehSala), { pedido: "" });
   });
+
+  // Curinga: sala criada depois da conexão não está na lista, mas o código vale.
+  const ehCodigo = (token: string) => /^[A-Za-z0-9_-]{1,8}$/.test(token);
+
+  it("com curinga, o código no fim de um link vale como sala", () => {
+    assert.deepEqual(
+      separarPlay("https://youtu.be/dQw4w9WgXcQ NOVA", ehSala, ehCodigo),
+      { pedido: "https://youtu.be/dQw4w9WgXcQ", sala: "NOVA" },
+    );
+  });
+
+  it("com curinga, busca por termo continua inteira", () => {
+    assert.deepEqual(separarPlay("legião urbana", ehSala, ehCodigo), {
+      pedido: "legião urbana",
+    });
+    assert.deepEqual(separarPlay("legião urbana tempo", ehSala, ehCodigo), {
+      pedido: "legião urbana tempo",
+    });
+  });
 });

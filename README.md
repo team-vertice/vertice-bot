@@ -95,6 +95,11 @@ aí o `VERTICE_URL` do `.env` (`http://localhost:8080`) volta a valer.
   argumento. Vale para `!play` e `!entrar`; `!play <link> OUTRA` ainda força
   outra sala.
 
+- **Todos os canais** (`*` no painel): além da sala do autor, a do canal de texto
+  de mesmo código (ou nome) e a pedida no comando entram mesmo que a sala tenha
+  nascido **depois** da conexão — a lista da descoberta é uma foto do momento,
+  e o servidor é quem decide se a entrada vale.
+
 - **Prefixo** é o do canal, no painel (`!`, `?`, `/`…). Com `/` lá, o mesmo
   comando vira `/play` e aparece no autocompletar do compositor — o bot anuncia
   os comandos no `identify`.
@@ -126,6 +131,16 @@ direto na sala de quem pediu. A ordem completa (`src/salas.ts` + `src/radio.ts`)
 Trocar de sala limpa a fila — inclusive quando o passo 2 arrasta o bot para a
 sala de quem chamou. No passo 6 o bot entra e sai de salas vazias até achar
 alguém (leva ~1 s): quem estiver lá vê o bot entrar/sair uma vez.
+
+**Sala listada mas recusada.** O painel lista as salas de voz do bot, mas quem
+autoriza a entrada é o servidor: numa sala privada (ou com liberação mudada
+depois do `identify`) o `voz.entrar` recusa com `O bot não tem acesso a esta
+sala`. Quando a escolha é automática, o bot tenta a próxima da lista e diz na
+resposta qual recusou (`… em PATIO (SALA2 não aceitou o bot)`) — a recusada fica
+de fora até ele reconectar. Numa sala **pedida** (`!play <link> SALA2`) não há
+troca: ele responde o erro, porque trocar de sala por conta própria seria pior.
+Na partida, o log mostra `salas de voz liberadas: …` — é o que separa "faltou
+liberar no painel" de "o servidor recusou".
 
 ## Como o áudio sai
 
@@ -194,7 +209,8 @@ src/
 |---|---|
 | `Falta VERTICE_BOT_TOKEN` | `.env` ausente ou sem o token (painel → aba Bots) |
 | `não consegui conectar: Token de bot inválido ou revogado.` | token girado/revogado no painel |
-| `não consegui entrar: O bot não pode entrar em X.` | sala não liberada em "canais de voz" no painel |
+| `não consegui entrar em SALA2: O bot não tem acesso a esta sala.` (ou `O bot não pode entrar em X.`) | sala listada no painel mas privada, ou liberação antiga: o bot já tenta outra nas escolhas automáticas; para usar SALA2, ajuste o acesso em "canais de voz" e reinicie o bot |
+| `não consegui entrar em nenhuma sala (…)` | nenhuma sala liberada aceitou o bot — confira "canais de voz" no painel e a linha `salas de voz liberadas:` do log |
 | `não consegui entrar: A voz não está ligada neste servidor.` | servidor sem o módulo de voz |
 | `não achei nada para "…"` | busca sem resultado (ou termo muito estranho) |
 | `o YouTube recusou o áudio (HTTP 403)` | URL do CDN expirada/bloqueada; tentar de novo |

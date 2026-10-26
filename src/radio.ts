@@ -26,7 +26,16 @@
 import "./ambiente.ts";
 import { Bot, Voz, criarTransporteWrtc, type EntradaNaVoz } from "@openvertice/bot-sdk";
 import { comandoEm, semMencao, separarPlay } from "./comandos.ts";
-import { acharSala, escolherSala, type SalaDeVoz } from "./salas.ts";
+import {
+  acharSala,
+  escolherSala,
+  listarSalas,
+  pareceCodigoDeSala,
+  salasCandidatas,
+  salasParaProcurar,
+  temCuringa,
+  type SalaDeVoz,
+} from "./salas.ts";
 import { Tocador } from "./tocador.ts";
 import { YouTube } from "./youtube.ts";
 
@@ -143,67 +152,155 @@ async function entrarNaSala(code: string): Promise<EntradaNaVoz | null> {
 }
 
 /**
+ * Salas que o servidor recusou por acesso nesta sessão. O painel lista a sala,
+ * mas quem decide é o servidor — e uma sala privada (ou uma liberação que mudou
+ * depois do `identify`) só volta a funcionar quando o bot reconecta e recebe a
+ * descoberta nova. Guardar a recusa evita repetir o erro a cada comando.
+ */
+const semAcesso = new Set<string>();
+
+/** `true` quando o erro é de permissão (e não queda de rede ou timeout). */
+const ehRecusaDeAcesso = (motivo: string): boolean =>
+  /acesso|permiss|autoriz|proibid/i.test(motivo);
+
+const marcarSemAcesso = (code: string, erro: unknown): void => {
+  if (!ehRecusaDeAcesso(mensagemDe(erro))) return;
+  semAcesso.add(code);
+  console.warn(`[voz] ${code} recusada pelo servidor: não vou tentar de novo até reconectar`);
+};
+
+/** A descoberta nova (reconexão) pode ter mudado as salas: limpa as recusas. */
+bot.on("ready", () => semAcesso.clear());
+
+/**
  * Sem sala definida, entra nas liberadas até achar uma **com gente** — o último
  * recurso quando nem o `autorVoz` (a sala de quem chamou) decidiu: o gateway só
  * entrega os pares da sala em que o próprio bot acabou de entrar.
  */
 async function procurarSalaComGente(origem: string): Promise<string | null> {
-  const salas = salasDeVoz();
-  if (!salas.length) return null;
-  const preferida = acharSala(salas, origem)?.code ?? null;
-  const ordem = [
-    ...salas.filter((sala) => sala.code === preferida),
-    ...salas.filter((sala) => sala.code !== preferida),
-  ];
+  const ordem = salasParaProcurar({ salas: salasDeVoz(), origem });
+  if (!ordem.length) return null;
+  /** Última sala em que o bot realmente entrou (vazia, mas acessível). */
+  let entrouEm: string | null = null;
   for (const sala of ordem) {
+    if (semAcesso.has(sala.code)) continue;
     try {
       const entrada = await entrarNaSala(sala.code);
+      entrouEm = sala.code;
       if (entrada?.peers.some((peer) => !peer.bot)) return sala.code;
     } catch (erro) {
       console.warn(`[voz] não entrei em ${sala.code}: ${mensagemDe(erro)}`);
+      marcarSemAcesso(sala.code, erro);
     }
   }
   // Ninguém em nenhuma: fica na sala que casa com o canal (ou na primeira) e
-  // espera alguém entrar.
+  // espera alguém entrar. Se nem ela deixar, fica na última que aceitou.
   const destino = ordem[0]?.code ?? null;
-  if (destino) {
+  if (destino && destino !== entrouEm && !semAcesso.has(destino)) {
     try {
       await entrarNaSala(destino);
-    } catch {
+      return destino;
+    } catch (erro) {
       /* as tentativas acima já avisaram */
+      marcarSemAcesso(destino, erro);
     }
   }
-  return destino;
+  return entrouEm ?? destino;
 }
 
+/** Salas a tentar, em ordem de preferência. */
+type Destino = { candidatas: string[] } | { erro: string };
+
 /**
- * A sala onde tocar: o pedido explícito, a sala de voz de quem chamou, a sala
- * atual, `VERTICE_CANAL` ou a sala de mesmo nome do canal de texto. Sem nenhuma
- * dessas, procura gente.
+ * A sala onde tocar, em ordem de tentativa: o pedido explícito; a sala de voz de
+ * quem chamou; a sala atual; `VERTICE_CANAL`; a de mesmo nome do canal de texto;
+ * a única liberada. Sem nenhuma, procura gente. A lista inteira volta para o
+ * chamador poder cair para a próxima quando o servidor recusar uma delas.
  */
 async function resolverDestino(
   pedida: string | undefined,
   origem: string,
   autorVoz: string | null = null,
-): Promise<{ code: string } | { erro: string }> {
-  const escolha = escolherSala({
+): Promise<Destino> {
+  const pedido = {
     salas: salasDeVoz(),
     pedida,
     autorVoz,
     preferidas: [voz.canal, CANAL_FIXO],
     origem,
-  });
-  if (!("erro" in escolha)) return escolha;
+  };
+  const escolha = escolherSala(pedido);
+  if (pedida?.trim()) {
+    // Sala pedida é ordem, não sugestão: não troca por outra sozinho.
+    return "erro" in escolha ? escolha : { candidatas: [escolha.code] };
+  }
+  const todas = salasCandidatas(pedido).map((sala) => sala.code);
+  const candidatas = todas.filter((code) => !semAcesso.has(code));
+  if (candidatas.length) return { candidatas };
+  if (todas.length) {
+    // Todas as pistas desta sessão já foram recusadas pelo servidor: insistir
+    // só repetiria o mesmo erro até o bot reconectar (novo `identify`).
+    return {
+      erro:
+        `não consigo entrar em ${todas.join(", ")}: o servidor recusou o acesso — ` +
+        "libere a sala em \"canais de voz\" no painel e reinicie o bot",
+    };
+  }
   const procurada = await procurarSalaComGente(origem);
-  return procurada ? { code: procurada } : escolha;
+  if (procurada) return { candidatas: [procurada] };
+  return "erro" in escolha ? escolha : { candidatas: [escolha.code] };
 }
+
+/**
+ * Entra na primeira sala que o servidor aceitar.
+ *
+ * O painel pode liberar uma sala que o servidor recusa na entrada (`O bot não
+ * tem acesso a esta sala`) — sala privada, ou liberação mudada depois do
+ * `identify`. Numa escolha automática (a sala de quem chamou, por exemplo) o bot
+ * cai para a próxima pista em vez de perder o comando; numa sala pedida no
+ * comando a lista tem um item só, então ele não troca de sala por conta própria.
+ */
+async function entrarNoDestino(destino: {
+  candidatas: string[];
+}): Promise<
+  | { code: string; recusadas: { code: string; motivo: string }[] }
+  | { erro: string }
+> {
+  const recusadas: { code: string; motivo: string }[] = [];
+  for (const code of destino.candidatas) {
+    try {
+      await entrarNaSala(code);
+      return { code, recusadas };
+    } catch (erro) {
+      const motivo = mensagemDe(erro);
+      recusadas.push({ code, motivo });
+      marcarSemAcesso(code, erro);
+      console.warn(`[voz] não entrei em ${code}: ${motivo}`);
+    }
+  }
+  if (recusadas.length === 1) {
+    const [unica] = recusadas as [{ code: string; motivo: string }];
+    return { erro: `não consegui entrar em ${unica.code}: ${unica.motivo}` };
+  }
+  const detalhe = recusadas.map(({ code, motivo }) => `${code}: ${motivo}`).join(" | ");
+  return {
+    erro: `não consegui entrar em nenhuma sala (${detalhe}) — confira as salas de voz liberadas no painel`,
+  };
+}
+
+/** Aviso curto quando alguma sala automática foi recusada no caminho. */
+const avisoDeRecusa = (recusadas: { code: string }[]): string =>
+  recusadas.length ? ` (${recusadas.map(({ code }) => code).join(", ")} não aceitou o bot)` : "";
 
 const acoes: Record<string, Acao> = {
   play: {
     descricao: "toca um link, uma playlist ou busca pelo nome [sala]",
     async executar({ responder, canal, autorVoz, resto }) {
-      const { pedido, sala } = separarPlay(resto, (token) =>
-        Boolean(acharSala(salasDeVoz(), token)),
+      const { pedido, sala } = separarPlay(
+        resto,
+        (token) => Boolean(acharSala(salasDeVoz(), token)),
+        // Com o curinga, sala criada depois da conexão ainda vale no comando.
+        (token) => temCuringa(salasDeVoz()) && pareceCodigoDeSala(token),
       );
       if (!pedido) {
         await responder(
@@ -223,32 +320,31 @@ const acoes: Record<string, Acao> = {
         );
         return;
       }
-      const escolha = await resolverDestino(sala, canal, autorVoz);
-      if ("erro" in escolha) {
-        await responder(escolha.erro);
+      const destino = await resolverDestino(sala, canal, autorVoz);
+      if ("erro" in destino) {
+        await responder(destino.erro);
         return;
       }
-      try {
-        await entrarNaSala(escolha.code);
-      } catch (erro) {
-        await responder(
-          `não consegui entrar em ${escolha.code}: ${mensagemDe(erro)}`,
-        );
+      const entrada = await entrarNoDestino(destino);
+      if ("erro" in entrada) {
+        await responder(entrada.erro);
         return;
       }
+      // A sala onde o bot realmente entrou, com o aviso de uma recusa no caminho.
+      const onde = `${entrada.code}${avisoDeRecusa(entrada.recusadas)}`;
       tocador.enfileirar(resolvido.faixas);
       const escolhida = resolvido.faixas[0];
       if (resolvido.tipo === "busca" && escolhida) {
         await responder(
           `busquei "${resolvido.titulo}" e achei: ${escolhida.titulo}` +
             `${escolhida.autor ? ` — ${escolhida.autor}` : ""}` +
-            ` (${duracaoDe(escolhida.duracao)}) em ${escolha.code}`,
+            ` (${duracaoDe(escolhida.duracao)}) em ${onde}`,
         );
         return;
       }
       if (resolvido.tipo === "playlist") {
         await responder(
-          `playlist "${resolvido.titulo}": ${resolvido.faixas.length} faixa(s) na fila em ${escolha.code}`,
+          `playlist "${resolvido.titulo}": ${resolvido.faixas.length} faixa(s) na fila em ${onde}`,
         );
         return;
       }
@@ -262,7 +358,7 @@ const acoes: Record<string, Acao> = {
       await responder(
         `${tocando ? "tocando" : "na fila"}: ${faixa.titulo}` +
           `${faixa.autor ? ` — ${faixa.autor}` : ""} (${duracaoDe(faixa.duracao)})` +
-          ` em ${escolha.code}`,
+          ` em ${onde}`,
       );
     },
   },
@@ -322,21 +418,23 @@ const acoes: Record<string, Acao> = {
     descricao: "entra na sala de voz [sala]; sem argumento, na de quem chamou",
     async executar({ responder, canal, autorVoz, resto }) {
       const sala = resto.split(/\s+/).filter(Boolean)[0];
-      const escolha = await resolverDestino(sala, canal, autorVoz);
-      if ("erro" in escolha) {
-        await responder(escolha.erro);
+      const destino = await resolverDestino(sala, canal, autorVoz);
+      if ("erro" in destino) {
+        await responder(destino.erro);
         return;
       }
-      if (voz.canal === escolha.code) {
+      if (voz.canal && destino.candidatas[0] === voz.canal) {
         await responder(`já estou em ${voz.canal}`);
         return;
       }
-      try {
-        await entrarNaSala(escolha.code);
-        await responder(`na sala ${escolha.code} — !play <link> para tocar`);
-      } catch (erro) {
-        await responder(`não consegui entrar: ${mensagemDe(erro)}`);
+      const entrada = await entrarNoDestino(destino);
+      if ("erro" in entrada) {
+        await responder(entrada.erro);
+        return;
       }
+      await responder(
+        `na sala ${entrada.code}${avisoDeRecusa(entrada.recusadas)} — !play <link> para tocar`,
+      );
     },
   },
 
@@ -438,6 +536,11 @@ console.log(
   `conectado como @${bot.bot?.usuario}; use !play <link ou nome> em qualquer canal ` +
     `(ou @${bot.bot?.usuario} play <nome>)`,
 );
+// O painel lista as salas de voz do bot, mas quem autoriza a entrada é o
+// servidor: se ele recusar uma delas, o erro aparece no `[voz]` e o bot cai para
+// a próxima pista. Este log ajuda a separar "não liberou no painel" de "o
+// servidor recusou".
+console.log(`salas de voz liberadas: ${listarSalas(salasDeVoz())}`);
 
 const encerrar = async () => {
   tocador.parar();

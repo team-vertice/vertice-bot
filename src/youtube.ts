@@ -1,206 +1,229 @@
-// YouTube como fonte de áudio do bot.
+// YouTube as the bot's audio source.
+import { t } from "./i18n.ts";
+import "./locales/pt.ts";
+import "./locales/en.ts";
+import "./locales/es.ts";
 //
-// O `youtubei.js` resolve o link (vídeo ou playlist) e entrega o áudio como um
-// fluxo; o `ffmpeg` converte em PCM 48 kHz mono, que é o que o `RTCAudioSource`
-// do wrtc aceita (blocos de 10 ms de 480 amostras).
+// `youtubei.js` resolves the link (video or playlist) and delivers audio as a
+// stream; `ffmpeg` converts it to PCM 48 kHz mono - what the audio source of
+// the werift transport accepts (10 ms blocks of 480 samples).
 import { spawn } from "node:child_process";
 import { pipeline, Readable } from "node:stream";
 import { Innertube, Log, YTNodes } from "youtubei.js";
 
-// O parser do youtubei.js reclama — e despeja o JSON inteiro — de blocos que o
-// bot nem usa (bilheteria de show, por exemplo). Só erro de verdade vai ao log.
+// The youtubei.js parser warns - and dumps the whole JSON - of blocks the bot
+// never uses (show Billboard, for example). Only a real error goes to the log.
 Log.setLevel(Log.Level.ERROR);
 
-export interface Faixa {
-  /** O `v=` do link. */
+export interface Track {
+  /** The `v=` of the link. */
   id: string;
-  titulo: string;
-  autor: string;
-  /** Em segundos; `null` quando o YouTube não informa (ao vivo, por exemplo). */
-  duracao: number | null;
+  title: string;
+  author: string;
+  /** In seconds; `null` when YouTube does not report (live, for example). */
+  duration: number | null;
 }
 
-export interface Resolvido {
-  /** `busca` = o pedido não era link: o bot procurou e pegou o primeiro. */
-  tipo: "video" | "playlist" | "busca";
-  /** Nome do vídeo, da playlist ou o termo buscado, para a resposta no chat. */
-  titulo: string;
-  faixas: Faixa[];
+export interface Resolved {
+  /** `search` = the request was not a link: the bot searched and took the first. */
+  kind: "video" | "playlist" | "search";
+  /** Name of the video, playlist, or the searched term, for the chat reply. */
+  title: string;
+  tracks: Track[];
 }
 
-const TAXA_AMOSTRAGEM = 48_000;
+const SAMPLE_RATE = 48_000;
 /**
- * O app do Vision Pro entrega a URL direta do áudio **e** o CDN entrega o
- * arquivo inteiro por `Range`. O cliente `WEB` (padrão) devolve os formatos sem
- * URL — o YouTube passou a exigir PO token — e o `IOS`/`ANDROID_VR` só servem os
- * primeiros ~2 MB: pedir o resto volta 403.
+ * The Vision Pro app delivers the direct audio URL and the CDN delivers the
+ * whole file with `Range`. The `WEB` client (default) returns no formats with
+ * a URL - YouTube now requires a PO token - and `IOS`/`ANDROID_VR` only serve
+ * the first ~2 MB: asking for the rest returns 403.
  */
-const CLIENTE = "VISIONOS" as const;
-/** Playlist grande: o bot pega a primeira página e para por aqui. */
-const MAXIMO_DA_PLAYLIST = 50;
-/** O CDN abre 403 em `Range` aberto; em blocos de 1 MB ele entrega tudo. */
-const BLOCO_DE_DOWNLOAD = 1024 * 1024;
+const CLIENT = "VISIONOS" as const;
+/** Large playlist: the bot takes the first page and stops here. */
+const MAX_PLAYLIST = 50;
+/** The CDN returns 403 on open `Range`; in 1 MB blocks it delivers everything. */
+const DOWNLOAD_CHUNK = 1024 * 1024;
 
 /**
- * Aceita `watch?v=`, `youtu.be/…`, `shorts/…`, `live/…`, `embed/…`, `list=` e
- * também o id do vídeo solto.
+ * Accepts `watch?v=`, `youtu.be/…`, `shorts/…`, `live/…`, `embed/…`, `list=`,
+ * and a standalone video id too.
+ *
+ * A `watch?v=…&list=…` link returns both: it is a video **inside** a playlist
+ * (usually the YouTube mix/radio), and `resolve` prefers the video so a single
+ * song does not pull the whole mix into the queue.
  */
-export function extrair(link: string): { video?: string; playlist?: string } {
-  const texto = link.trim();
-  if (!texto) return {};
-  const url = texto.startsWith("http") ? new URL(texto) : null;
-  const lista = url?.searchParams.get("list");
-  if (lista) return { playlist: lista };
+export function extract(link: string): { video?: string; playlist?: string } {
+  const text = link.trim();
+  if (!text) return {};
+  const url = text.startsWith("http") ? new URL(text) : null;
+  const list = url?.searchParams.get("list");
+  const withList = (video: string): { video: string; playlist?: string } =>
+    list ? { video, playlist: list } : { video };
   if (url) {
-    const daRota = /^\/(?:shorts|live|embed)\/([\w-]{11})/.exec(url.pathname)?.[1];
-    if (daRota) return { video: daRota };
-    const doParametro = url.searchParams.get("v");
-    if (doParametro) return { video: doParametro };
+    const fromRoute = /^\/(?:shorts|live|embed)\/([\w-]{11})/.exec(url.pathname)?.[1];
+    if (fromRoute) return withList(fromRoute);
+    const fromParam = url.searchParams.get("v");
+    if (fromParam) return withList(fromParam);
     if (url.hostname.endsWith("youtu.be")) {
       const id = url.pathname.slice(1, 12);
-      if (id) return { video: id };
+      if (id) return withList(id);
     }
+    if (list) return { playlist: list };
     return {};
   }
-  if (/^[\w-]{11}$/.test(texto)) return { video: texto };
+  if (/^[\w-]{11}$/.test(text)) return { video: text };
   return {};
 }
 
-export interface OpcoesDoYouTube {
-  log?: (linha: string) => void;
+export interface YouTubeOptions {
+  log?: (line: string) => void;
 }
 
 export class YouTube {
-  readonly #log: (linha: string) => void;
-  #cliente: Innertube | null = null;
+  readonly #log: (line: string) => void;
+  #client: Innertube | null = null;
 
-  constructor({ log }: OpcoesDoYouTube = {}) {
+  constructor({ log }: YouTubeOptions = {}) {
     this.#log = log ?? (() => {});
   }
 
-  /** O cliente do Innertube é caro de criar: um por processo, sob demanda. */
+  /** The Innertube client is expensive to create: one per process, on demand. */
   async #yt(): Promise<Innertube> {
-    if (!this.#cliente) {
-      this.#cliente = await Innertube.create();
-      this.#log("cliente pronto");
+    if (!this.#client) {
+      this.#client = await Innertube.create();
+      this.#log("client ready");
     }
-    return this.#cliente;
+    return this.#client;
   }
 
   /**
-   * Link, id ou termo de busca. Termo livre pega o primeiro resultado de vídeo
-   * (fora os ao vivo, que não têm duração nem fim).
+   * Link, id or search term. Free-text takes the first video result
+   * (live ones are skipped - no duration and no end).
    */
-  async resolver(entrada: string): Promise<Resolvido> {
-    const pedido = entrada.trim();
-    const { video, playlist } = extrair(pedido);
-    if (playlist) return this.#playlist(playlist);
+  async resolve(input: string): Promise<Resolved> {
+    const request = input.trim();
+    const { video, playlist } = extract(request);
+    // A video inside a playlist (`watch?v=…&list=…`) plays only the video;
+    // the whole playlist is used when the link has no video.
     if (video) {
-      if (pedido.startsWith("http")) return this.#video(video);
-      // Um termo de 11 letras tem a cara de id de vídeo: se não abrir, é busca.
+      if (request.startsWith("http"))
+        return { kind: "video", title: video, tracks: [await this.#thisVideo(video)] };
+      // An 11-character term looks like a video id: if it does not open, it is
+      // a search term.
       try {
-        return await this.#video(video);
+        return { kind: "video", title: video, tracks: [await this.#thisVideo(video)] };
       } catch {
-        /* segue para a busca */
+        /* follows to the search */
       }
     }
-    if (!pedido) throw new Error("manda um link ou o nome de uma música");
-    if (/^https?:\/\//i.test(pedido))
-      throw new Error("esse link não parece do YouTube");
-    const faixa = await this.#buscar(pedido);
-    return { tipo: "busca", titulo: pedido, faixas: [faixa] };
+    if (playlist) return this.#playlist(playlist);
+    return { kind: "search", title: request, tracks: await this.#thisSearch(request) };
   }
 
-  async #buscar(termo: string): Promise<Faixa> {
+  async #playlist(playlist: string): Promise<Resolved> {
     const yt = await this.#yt();
-    const busca = await yt.search(termo, { type: "video" });
-    const video = busca.results.find(
-      (item): item is YTNodes.Video =>
-        item instanceof YTNodes.Video && !item.is_live && Boolean(item.video_id),
-    );
-    if (!video) throw new Error(`nada encontrado para "${termo}"`);
-    return {
-      id: video.video_id,
-      titulo: video.title.toString(),
-      autor: video.author?.name ?? "",
-      duracao: video.duration?.seconds ?? null,
-    };
-  }
-
-  async #video(id: string): Promise<Resolvido> {
-    const yt = await this.#yt();
-    const basico = (await yt.getInfo(id, { client: CLIENTE })).basic_info;
-    const faixa: Faixa = {
-      id,
-      titulo: basico.title ?? id,
-      autor: basico.author ?? "",
-      duracao: basico.duration ?? null,
-    };
-    return { tipo: "video", titulo: faixa.titulo, faixas: [faixa] };
-  }
-
-  async #playlist(id: string): Promise<Resolvido> {
-    const yt = await this.#yt();
-    const lista = await yt.getPlaylist(id);
-    const faixas: Faixa[] = [];
-    for (const item of lista.items) {
-      const faixa = this.#daLista(item);
-      if (faixa) faixas.push(faixa);
-      if (faixas.length >= MAXIMO_DA_PLAYLIST) break;
+    const page = await yt.getPlaylist(playlist);
+    const tracks: Track[] = [];
+    for (const item of page.items ?? []) {
+      const track = this.#playlistTrack(item);
+      if (track) tracks.push(track);
+      if (tracks.length >= MAX_PLAYLIST) break;
     }
-    if (!faixas.length)
-      throw new Error("essa playlist não tem vídeos que o bot consiga tocar");
-    return { tipo: "playlist", titulo: lista.info.title ?? id, faixas };
+    if (!tracks.length) throw new Error(t("youtube.playlist_empty"));
+    return {
+      kind: "playlist",
+      title: page.info?.title?.toString() ?? playlist,
+      tracks,
+    };
   }
 
   /**
-   * O YouTube entrega a playlist em dois formatos: `LockupView` (o layout novo,
-   * com o título e o autor na metadata) e o antigo `PlaylistVideo`.
+   * A playlist item arrives as `LockupView` (the new layout, with the data in
+   * the metadata) or as the older `PlaylistVideo`. Anything else - headers,
+   * unavailable videos - is skipped.
    */
-  #daLista(item: unknown): Faixa | null {
+  #playlistTrack(item: unknown): Track | null {
     if (item instanceof YTNodes.LockupView) {
       if (item.content_type !== "VIDEO" && item.content_type !== "SHORT") return null;
       const id = item.content_id;
       if (!id) return null;
-      const autor =
-        item.metadata?.metadata?.metadata_rows[0]?.metadata_parts?.[0]?.text?.toString() ?? "";
+      const author =
+        item.metadata?.metadata?.metadata_rows[0]?.metadata_parts?.[0]?.text?.toString() ??
+        "";
       return {
         id,
-        titulo: item.metadata?.title?.toString() || id,
-        autor,
-        duracao: item.duration?.seconds ? item.duration.seconds : null,
+        title: item.metadata?.title?.toString() || id,
+        author,
+        duration: item.duration?.seconds ?? null,
       };
     }
     if (item instanceof YTNodes.PlaylistVideo) {
       if (!item.is_playable) return null;
       return {
         id: item.id,
-        titulo: item.title.toString(),
-        autor: item.author?.name ?? "",
-        duracao: item.duration?.seconds ? item.duration.seconds : null,
+        title: item.title.toString(),
+        author: item.author?.name ?? "",
+        duration: item.duration?.seconds ?? null,
       };
     }
     return null;
   }
 
-  /**
-   * Abre o áudio da faixa em PCM 48 kHz mono. O ffmpeg recebe os bytes do
-   * YouTube pelo `stdin` e devolve PCM; o download anda em blocos de 1 MB, e a
-   * pressão do `stdin` (parado quando ninguém consome o PCM) freia o download.
-   */
-  async abrir(
-    id: string,
-    aoFalhar?: (erro: Error) => void,
-  ): Promise<{ pcm: Readable; parar: () => void }> {
+  async #thisVideo(id: string): Promise<Track> {
     const yt = await this.#yt();
-    const formato = await yt.getStreamingData(id, {
+    const video = await yt.getBasicInfo(id);
+    if (!video) throw new Error(t("youtube.not_found", { id }));
+    return {
+      id,
+      title: video.basic_info.title ?? "",
+      author: video.basic_info.author ?? "",
+      duration: video.basic_info.duration ?? null,
+    };
+  }
+
+  async #thisSearch(term: string): Promise<Track[]> {
+    const yt = await this.#yt();
+    const page = await yt.search(term);
+    const video = page.results.find(
+      (item): item is YTNodes.Video =>
+        item instanceof YTNodes.Video &&
+        !item.is_live &&
+        Boolean(item.video_id),
+    );
+    if (!video) throw new Error(t("youtube.no_results", { term }));
+    // Only the first video result: a free-text search is a single request,
+    // not the whole result page (which would flood the queue with versions
+    // of the same song).
+    return [
+      {
+        id: video.video_id,
+        title: video.title.toString(),
+        author: video.author?.name ?? "",
+        duration: video.duration?.seconds ?? null,
+      },
+    ];
+  }
+
+  /**
+   * Opens one track's audio as PCM 48 kHz mono. ffmpeg receives the bytes
+   * from YouTube via `stdin` and returns PCM; the download goes in 1 MB
+   * chunks, and the `stdin` pressure (paused when nobody consumes the PCM)
+   * throttles the download.
+   */
+  async open(
+    id: string,
+    onFail?: (error: Error) => void,
+  ): Promise<{ pcm: Readable; stop: () => void }> {
+    const yt = await this.#yt();
+    const format = await yt.getStreamingData(id, {
       type: "audio",
       quality: "best",
-      client: CLIENTE,
+      client: CLIENT,
     });
-    const url = formato.url;
-    if (!url) throw new Error("o YouTube não liberou o áudio desta faixa");
-    const total = formato.content_length ?? 0;
+    const url = format.url;
+    if (!url) throw new Error("YouTube did not release audio for this track");
+    const total = format.content_length ?? 0;
 
     const ffmpeg = spawn(
       "ffmpeg",
@@ -214,7 +237,7 @@ export class YouTube {
         "-ac",
         "1",
         "-ar",
-        String(TAXA_AMOSTRAGEM),
+        String(SAMPLE_RATE),
         "-f",
         "s16le",
         "pipe:1",
@@ -222,59 +245,58 @@ export class YouTube {
       { stdio: ["pipe", "pipe", "pipe"] },
     );
 
-    let erroSaida = "";
-    let parado = false;
+    let errorOutput = "";
+    let stopped = false;
 
-    ffmpeg.stderr.on("data", (dados: Buffer) => {
-      erroSaida = `${erroSaida}${dados.toString()}`.slice(-2048);
+    ffmpeg.stderr.on("data", (data: Buffer) => {
+      errorOutput = `${errorOutput}${data.toString()}`.slice(-2048);
     });
-    ffmpeg.on("error", (erro) => {
-      if (!parado) aoFalhar?.(erro);
+    ffmpeg.on("error", (error) => {
+      if (!stopped) onFail?.(error);
     });
-    ffmpeg.on("close", (codigo) => {
-      if (!parado && codigo !== 0 && codigo !== null)
-        aoFalhar?.(new Error(erroSaida.trim() || `ffmpeg saiu com código ${codigo}`));
+    ffmpeg.on("close", (code) => {
+      if (!stopped && code !== 0 && code !== null)
+        onFail?.(new Error(errorOutput.trim() || t("youtube.ffmpeg_error", { code: code })));
     });
 
-    const parar = () => {
-      parado = true;
+    const stop = () => {
+      stopped = true;
       ffmpeg.kill();
     };
 
     pipeline(
-      Readable.from(this.#partes(url, total, () => parado)),
+      Readable.from(this.#chunks(url, total, () => stopped)),
       ffmpeg.stdin,
-      (erro) => {
-        if (erro && !parado) aoFalhar?.(erro);
+      (error) => {
+        if (error && !stopped) onFail?.(error);
       },
     );
 
-    return { pcm: ffmpeg.stdout, parar };
+    return { pcm: ffmpeg.stdout, stop };
   }
 
-  /** O áudio em blocos de 1 MB: `Range` aberto o CDN recusa. */
-  async *#partes(
+  /** Audio in 1 MB chunks: open `Range` makes the CDN refuse. */
+  async *#chunks(
     url: string,
     total: number,
-    cancelado: () => boolean,
+    cancelled: () => boolean,
   ): AsyncGenerator<Uint8Array> {
-    let inicio = 0;
-    while (!cancelado() && (total === 0 || inicio < total)) {
-      const fim =
+    let start = 0;
+    while (!cancelled() && (total === 0 || start < total)) {
+      const end =
         total > 0
-          ? Math.min(inicio + BLOCO_DE_DOWNLOAD, total) - 1
-          : inicio + BLOCO_DE_DOWNLOAD - 1;
-      const resposta = await fetch(url, { headers: { range: `bytes=${inicio}-${fim}` } });
-      if (!resposta.ok || !resposta.body)
-        throw new Error(`o YouTube recusou o áudio (HTTP ${resposta.status})`);
-      let recebidos = 0;
-      for await (const parte of resposta.body) {
-        recebidos += parte.length;
-        yield parte;
+          ? Math.min(start + DOWNLOAD_CHUNK, total) - 1
+          : start + DOWNLOAD_CHUNK - 1;
+      const response = await fetch(url, { headers: { range: `bytes=${start}-${end}` } });
+      if (!response.ok || !response.body)
+        throw new Error(`YouTube refused audio (HTTP ${response.status})`);
+      let received = 0;
+      for await (const chunk of response.body) {
+        received += chunk.length;
+        yield chunk;
       }
-      if (!recebidos) return;
-      inicio += recebidos;
+      if (!received) return;
+      start += received;
     }
   }
 }
-

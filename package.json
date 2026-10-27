@@ -12,7 +12,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "NON-COMMERCIAL SOFTWARE LICENSE",
   "type": "module",
   "dependencies": {
     "@openvertice/bot-sdk": "file:vendor/openvertice-bot-sdk-0.3.1.tgz",

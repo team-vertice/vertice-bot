@@ -132,7 +132,7 @@ interface Action {
 /** Player warnings arrive after the command: go to the last channel used. */
 let alertChannel: string | null = null;
 const notify = (text: string): void => {
-  const channel = alertChannel ?? bot.channels?.texto[0]?.code;
+  const channel = alertChannel ?? bot.channels?.text[0]?.code;
   if (!channel) return;
   void bot.send(channel, text).catch(() => undefined);
 };
@@ -150,13 +150,13 @@ const player = new Player({
 
 /** Voice rooms unlocked by the panel for the bot. */
 const voiceRooms = (): VoiceRoom[] =>
-  (bot.channels?.voz ?? []).map((room) => ({
+  (bot.channels?.voice ?? []).map((room) => ({
     code: room.code,
-    name: room.nome,
+    name: room.name ?? room.nome ?? room.code,
   }));
 /** Channel command prefix (`!`, `/`, or none). */
 const prefixOf = (code: string): string | null =>
-  bot.channels?.texto.find((channel) => channel.code === code)?.prefixo ?? null;
+  bot.channels?.text.find((channel) => channel.code === code)?.prefixo ?? null;
 
 /**
  * Waits for `voice.left` before switching rooms: `voice.sair()` only requests
@@ -688,7 +688,7 @@ for (const [name, action] of Object.entries(actions)) {
       reply: context.reply,
       channel: context.channel.code,
       // The event says which voice room the author was in when sending the command.
-      callerVoice: context.message.autorVoz?.code ?? null,
+      callerVoice: context.message.authorVoice?.code ?? null,
       rest: context.rest,
     });
   });
@@ -766,24 +766,24 @@ function dispatch(
 }
 
 bot.on("message.created", (message) => {
-  if (message.autorBot) return;
-  console.log(`${message.autor}: ${message.texto ?? "(no text)"}`);
-  const text = message.texto?.trim() ?? "";
-  const channel = message.sala;
+  if (message.authorIsBot) return;
+  console.log(`${message.author}: ${message.text ?? "(no text)"}`);
+  const text = message.text?.trim() ?? "";
+  const channel = message.room;
   if (!channel || !text.startsWith("/")) return;
   // Channel with prefix `/`: `bot.command` already handled it. Here is the
   // channel **without** prefix, where the SDK sees the token `/play` and does
   // not match the command `play`.
   if (prefixOf(channel) === "/") return;
-  dispatch(text, channel, message.id, message.autorVoz?.code ?? null);
+  dispatch(text, channel, message.id, message.authorVoice?.code ?? null);
 });
 
 // `mention` crosses the channel prefix: it makes the command work in any
 // room, including ones that only let pass things starting with `!`.
 bot.on("mention", (message) => {
-  if (message.autorBot) return;
-  const channel = message.sala;
-  const text = message.texto?.trim() ?? "";
+  if (message.authorIsBot) return;
+  const channel = message.room;
+  const text = message.text?.trim() ?? "";
   if (!channel || !text) return;
   const prefix = prefixOf(channel);
   // Message that already passed the prefix was handled by `bot.command`.
@@ -792,7 +792,7 @@ bot.on("mention", (message) => {
     stripMention(text),
     channel,
     message.id,
-    message.autorVoz?.code ?? null,
+    message.authorVoice?.code ?? null,
   );
 });
 

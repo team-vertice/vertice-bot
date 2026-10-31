@@ -70,6 +70,8 @@ export class Player {
   #stopPcm: (() => void) | null = null;
   #pending = Buffer.alloc(0);
   #ended = false;
+  /** Bytes of the current track already sent (for the published video clock). */
+  #played = 0;
   #paused = false;
   #loading = false;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -110,6 +112,17 @@ export class Player {
   /** What comes after the current one (the current one is not here). */
   get upcoming(): readonly Track[] {
     return [...this.#queue];
+  }
+
+  /**
+   * How many seconds of the current track are already on air.
+   *
+   * It counts only audio sent (silence during pauses does not move it), so it
+   * is the position the video must follow — including when it is turned on in
+   * the middle of a track.
+   */
+  get position(): number {
+    return this.#played / (SAMPLE_RATE * 2);
   }
 
   /** Current repeat mode. */
@@ -203,6 +216,7 @@ export class Player {
     this.#pcm = null;
     this.#pending = Buffer.alloc(0);
     this.#ended = false;
+    this.#played = 0;
   }
 
   async #next(): Promise<void> {
@@ -297,10 +311,12 @@ export class Player {
     if (!this.#paused && this.#pending.length >= BYTES_PER_FRAME) {
       frame = this.#pending.subarray(0, BYTES_PER_FRAME);
       this.#pending = this.#pending.subarray(BYTES_PER_FRAME);
+      this.#played += BYTES_PER_FRAME;
     } else if (!this.#paused && this.#ended && this.#pending.length > 0) {
       // Last incomplete piece: pad with silence instead of discarding it.
       frame = Buffer.alloc(BYTES_PER_FRAME);
       this.#pending.copy(frame);
+      this.#played += this.#pending.length;
       this.#pending = Buffer.alloc(0);
     }
 

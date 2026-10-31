@@ -109,6 +109,34 @@ describe("Player", () => {
     player.stop();
   });
 
+  it("position follows the audio sent, freezes on pause and resets on the next track", async () => {
+    const source = fakeSource();
+    const youtube = fakeYouTube();
+    const player = new Player({ source, youtube });
+
+    player.enqueue([track("a"), track("b")]);
+    await waitFor(() => youtube.opened.length === 1);
+    assert.equal(player.position, 0);
+
+    youtube.opened[0]!.stream.write(pcm(25, 1000)); // 250 ms of audio
+    await waitFor(() => player.position >= 0.24);
+    assert.ok(
+      player.position < 0.3,
+      `position should be about 250 ms, was ${player.position}`,
+    );
+
+    player.pause();
+    const frozen = player.position;
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    assert.equal(player.position, frozen, "pause does not move the position");
+
+    player.resume();
+    youtube.opened[0]!.stream.end();
+    await waitFor(() => youtube.opened.length === 2);
+    assert.equal(player.position, 0, "the next track starts at zero");
+    player.stop();
+  });
+
   it("stop closes the track, clears the queue and does not open the next", async () => {
     const source = fakeSource();
     const youtube = fakeYouTube();

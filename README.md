@@ -15,7 +15,8 @@ changed. The SDK is installed from the registry
 
 - **Node 22.18+** (tested on 24) — the bot runs the `.ts` files directly, with no
   build step.
-- **ffmpeg** on the `PATH` — it is what decodes the YouTube audio.
+- **ffmpeg** on the `PATH` — it decodes the YouTube audio (and the video, when
+  the card button is on).
 - A **Vértice server** and a **bot** created in the panel (Bots tab). The panel
   must grant:
   - **text** channels with `escutar` ("listen"), and `falar` ("speak") if it
@@ -73,6 +74,27 @@ VERTICE_BOT_TOKEN=vtb_…            # panel → Bots tab (shown once)
 VERTICE_URL=http://localhost:8080  # default when missing
 # VERTICE_CHANNEL=PATIO            # optional: default room (VERTICE_CANAL is also accepted)
 # VERTICE_LANG=pt                  # optional: pt, en (default) or es
+# VERTICE_VIDEO_WIDTH=1920         # optional: published picture (default 1920x1080 @ 30 fps)
+# VERTICE_VIDEO_HEIGHT=1080
+# VERTICE_VIDEO_FPS=30
+# VERTICE_VIDEO_BITRATE=5000       # optional: VP8 target bitrate, kbit/s
+```
+
+If the host is CPU-bound, 720p at 30 fps is much lighter:
+
+```ini
+VERTICE_VIDEO_WIDTH=1280
+VERTICE_VIDEO_HEIGHT=720
+VERTICE_VIDEO_FPS=30
+VERTICE_VIDEO_BITRATE=3500
+```
+
+Optional end card (shown when the queue ends):
+
+```ini
+# VERTICE_VIDEO_END_IMAGE=./assets/stream-ended.pt.png
+# VERTICE_VIDEO_END_TEXT=Transmissão finalizada
+# VERTICE_VIDEO_END_SUBTITLE=A fila terminou
 ```
 
 `.env` is read at startup (`src/env.ts`) with Node's native reader; an
@@ -104,10 +126,6 @@ There is no build stage in the image: Node 24 runs the `.ts` files directly, and
 the local `dist/` is left out by `.dockerignore`. `.env` is not baked into the
 image either — compose reads it (`env_file`).
 
-> The `Dockerfile` still copies `vendor/` into the context. Since the directory
-> is not versioned, on a clean clone remove that line (`COPY vendor ./vendor`)
-> or create the directory before building.
-
 **Network.** Inside the container, `localhost` is the container itself, so
 compose points `VERTICE_URL` at `http://host.docker.internal:8080` (`extra_hosts`
 makes that name resolve on Linux too). Server somewhere else:
@@ -135,6 +153,7 @@ applies again.
 | `!shuffle` | shuffles the queue |
 | `!loop [off\|track\|queue]` | sets the repeat mode: off, current track, or whole queue |
 | `!preview` | shows the next track |
+| `!video [480\|720\|1080]` | turns the YouTube video on/off; with a size, changes the picture and re-seeks at the current time |
 | `!enter [room]` | joins voice without playing anything (no argument: the caller's room) |
 | `!stop` | stops playback and clears the queue (stays in the voice room) |
 | `!leave` | leaves voice and clears the queue |
@@ -142,7 +161,7 @@ applies again.
 
 ### Bot card buttons
 
-On the voice stage, the bot card shows six buttons that run the same actions as
+On the voice stage, the bot card shows seven buttons that run the same actions as
 the text commands:
 
 | Button | Action |
@@ -150,13 +169,38 @@ the text commands:
 | Pause / Resume | toggles according to the state (`radio.toggle`) |
 | Next | `!next` |
 | Shuffle | `!shuffle` |
+| Video | turns the picture on/off (`radio.video`), starting at the current time |
 | Repeat | cycles `off → track → queue` and shows the current mode |
 | Stop | `!stop` (stops and clears the queue, stays in the room) |
 | Leave | `!leave` |
 
-The pause/resume and repeat labels update on the fly (`bot.buttons([...])`)
-without reconnecting. Clicks arrive in `interaction.created` and are answered in
-the card's text channel.
+The pause/resume, video and repeat labels update on the fly
+(`bot.buttons([...])`) without reconnecting. Clicks arrive in
+`interaction.created` and are answered in the card's text channel.
+
+The card also carries a **text item** — e.g. *Video quality: 1080p* — whose
+popup has the **480p**, **720p** and **1080p** buttons. Picking a size while the
+video is on re-seeks the encoder at the current second, so the picture does not
+restart from zero; the text updates to the chosen size.
+
+**Video.** When it is on, the bot publishes a second stream on the `video[0]`
+m-line — the same one the clients use for screen sharing — with the YouTube
+video of the current track. The picture follows the player clock: turning it on
+in the middle of a song starts at that second, pause freezes it, and the next
+track restarts it from zero. `ffmpeg` seeks through a loopback `Range` proxy,
+encodes VP8 in real time with `libvpx` and the frames go straight into the
+werift track, so 1080p at 30 fps is viable. Size, rate and bitrate come from
+`VERTICE_VIDEO_WIDTH`, `VERTICE_VIDEO_HEIGHT`, `VERTICE_VIDEO_FPS` and
+`VERTICE_VIDEO_BITRATE` (default 1920×1080 at 30 fps, 5000 kbit/s); the
+480p/720p/1080p presets on the card (or `!video 1080`) override the size at
+runtime. When the queue ends, the picture switches to the **broadcast ended**
+card (`assets/stream-ended.<lang>.png`, in the bot language) and re-sends it
+every few seconds so late joiners see it. To use your own image, point
+`VERTICE_VIDEO_END_IMAGE` at a local PNG/JPG. To replace only the text, set
+`VERTICE_VIDEO_END_TEXT` and/or `VERTICE_VIDEO_END_SUBTITLE` (drawn over the
+card with a fontconfig font; the Docker image installs DejaVu, and an image
+without a font falls back to the baked-in text). The mesh sends the video once
+per peer.
 
 - **The caller's room wins**: the message event carries `autorVoz` — the voice
   room the author was in when writing — and the bot joins it without needing an
@@ -253,11 +297,15 @@ src/
   radio.ts      commands, room, Bot/Voice wiring and shutdown
   player.ts     queue, pause/resume, loop and the 10 ms clock
   youtube.ts    youtubei.js + ffmpeg (search, playlist and PCM)
+  video.ts      published picture: VP8 via ffmpeg, following the player
+  range-proxy.ts  loopback HTTP Range proxy so ffmpeg can seek the CDN
   rooms.ts      voice room selection (pure functions)
   commands.ts   command parsing (`!`, `/`, `@bot`, link × term × room)
   env.ts        `.env` with Node's native reader
   i18n.ts       translation (pt/en/es)
   locales/      pt, en and es dictionaries
+assets/
+  stream-ended.<lang>.png  "broadcast ended" card shown when the queue ends
 vendor/
   openvertice-bot-sdk-0.3.1.tgz  old SDK tarball (historical; unused)
 ```
@@ -271,7 +319,13 @@ vendor/
   person wanted, just be more specific or send the link.
 - **`!play` switches rooms** when the chosen room is different — including when
   it comes from `autorVoz` (the caller's room); in that case the queue is
-  cleared (it does not mix audio across rooms).
+  cleared (it does not mix audio across rooms) and the video goes off.
+- **Video** is off by default and the mesh sends it once per peer: the cost
+  grows with resolution and frame rate (defaults are 1920×1080 at 30 fps,
+  5000 kbit/s; 1280×720 at 30 fps is much lighter). The picture follows the
+  audio position; a pause longer than ~0.4 s re-seeks on resume, and a drift
+  above 2 s restarts it. `ffmpeg` needs `libvpx` (the Debian/Ubuntu builds
+  include it).
 - **`autorVoz` is a snapshot**: it means the room the person was in *at the
   instant of the message*. If they leave voice right after (or the room is not
   unlocked for the bot), the choice falls to the next hints.

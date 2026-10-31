@@ -148,12 +148,25 @@ const player = new Player({
   onEmpty: () => notify(t("notify.queue_empty")),
 });
 
-/** Voice rooms unlocked by the panel for the bot. */
-const voiceRooms = (): VoiceRoom[] =>
-  (bot.channels?.voice ?? []).map((room) => ({
-    code: room.code,
-    name: room.name ?? room.nome ?? room.code,
-  }));
+/** Voice rooms unlocked by the panel for the bot. Accepts the channel objects
+ * of the English contract, the bare codes older servers send, and the
+ * deprecated `voz` list (when the SDK did not rename it). */
+const voiceRooms = (): VoiceRoom[] => {
+  type Raw = { code: string; name?: string; nome?: string } | string;
+  const channels = bot.channels as
+    | { voice?: Raw[]; voz?: Raw[] }
+    | null;
+  return (channels?.voice ?? channels?.voz ?? [])
+    .map((room) =>
+      typeof room === "string"
+        ? { code: room, name: room }
+        : {
+            code: room.code,
+            name: room.name ?? room.nome ?? room.code,
+          },
+    )
+    .filter((room) => Boolean(room.code));
+};
 /** Channel command prefix (`!`, `/`, or none). */
 const prefixOf = (code: string): string | null =>
   bot.channels?.text.find((channel) => channel.code === code)?.prefixo ?? null;

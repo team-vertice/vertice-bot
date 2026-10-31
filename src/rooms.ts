@@ -157,6 +157,8 @@ export function roomsToScan({
  * nothing found, returns an error that teaches how to ask.
  */
 export function chooseRoom(request: RoomRequest): Choice {
+  if (!request.rooms.length) return { error: t("rooms.no_unlocked") };
+
   const explicit = request.requested?.trim();
   if (explicit) {
     const found = resolve(request.rooms, explicit);

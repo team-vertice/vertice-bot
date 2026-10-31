@@ -57,6 +57,9 @@ const pt = {
 
   "rooms.all_rooms": "todas as salas",
   "rooms.none": "nenhuma",
+  "rooms.no_unlocked":
+    "nenhuma sala de voz esta liberada para o bot — abra o painel, libere as salas " +
+    'em "canais de voz" e reinicie o bot',
   "rooms.no_room": 'nao existe sala "{requested}" liberada (tenho: {rooms})',
   "rooms.no_dest":
     "nao sei em qual sala tocar: diga no comando (ex.: !play <link> {example}) " +

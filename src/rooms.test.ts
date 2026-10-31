@@ -125,10 +125,11 @@ describe("chooseRoom", () => {
     );
   });
 
-  it("no unlocked room, says it does not have any", () => {
+  it("no unlocked room, teaches how to unlock it in the panel", () => {
     const choice = chooseRoom({ rooms: [], origin: "PATIO" });
     assert.ok("error" in choice);
-    assert.match(choice.error, /none/);
+    assert.match(choice.error, /unlocked/);
+    assert.match(choice.error, /voice channels/);
   });
 });
 

@@ -57,6 +57,9 @@ const en = {
 
   "rooms.all_rooms": "all rooms",
   "rooms.none": "none",
+  "rooms.no_unlocked":
+    "no voice room is unlocked for the bot — open the panel, unlock the rooms " +
+    'in "voice channels" and restart the bot',
   "rooms.no_room": 'no room "{requested}" is unlocked (have: {rooms})',
   "rooms.no_dest":
     "do not know which room to play in: say it in the command (ex.: !play <link> {example}) " +

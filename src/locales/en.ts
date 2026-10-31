@@ -55,6 +55,17 @@ const en = {
   "preview.next": "next: {title}{author} ({duration})",
   "preview.none": "no next track (loop track?)",
 
+  "video.on": "video on — showing the current track",
+  "video.off": "video off",
+  "video.waiting": "video on — the picture starts when a track plays",
+  "video.no_room": "enter a voice room first: !enter [room]",
+  "video.failed": "could not turn the video on: {error}",
+  "video.quality": "Video quality",
+  "video.quality_ok": "video quality: {height}p",
+  "video.quality_usage": "choose a size: !video 480 | 720 | 1080",
+  "video.ended": "Broadcast ended",
+  "video.ended_subtitle": "The queue is empty",
+
   "rooms.all_rooms": "all rooms",
   "rooms.none": "none",
   "rooms.no_unlocked":
@@ -75,6 +86,7 @@ const en = {
   "youtube.no_results": "no results",
   "youtube.playlist_empty": "that playlist has no videos the bot can play",
   "youtube.ffmpeg_error": "ffmpeg exited with code {code}",
+  "youtube.video_unavailable": "YouTube did not release video for this track",
   "duration.live": "live",
   "status.playing": "playing",
   "status.queued": "queued",
@@ -93,6 +105,7 @@ const en = {
   "desc.shuffle": "shuffles the queue",
   "desc.loop": "sets repeat mode: off, track or queue",
   "desc.preview": "shows the next track to play",
+  "desc.video": "turns the YouTube video on/off, or picks 480/720/1080",
   "desc.help": "lists available commands",
 
   "btn.pause": "Pause",
@@ -102,6 +115,8 @@ const en = {
   "btn.loop": "Loop: {mode}",
   "btn.stop": "Stop",
   "btn.leave": "Leave",
+  "btn.video": "Video",
+  "btn.video_off": "Video off",
   "interaction.failed": "could not run that button: {error}",
 };
 

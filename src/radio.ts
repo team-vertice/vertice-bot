@@ -13,6 +13,7 @@
 //   !shuffle             shuffles the queue
 //   !loop [off|track|queue] sets repeat mode
 //   !preview             shows the next track to play
+//   !video [480|720|1080] turns the YouTube video on/off, or changes its size
 //   !enter [room]       enters the voice room without playing anything
 //   !stop                stops playback and clears the queue (stays in voice)
 //   !leave                leaves voice and clears the queue
@@ -36,11 +37,11 @@
 // `.env` variables (model: `.env.example`); `VERTICE_CHANNEL` (legacy
 // `VERTICE_CANAL`) is optional and works as the default room.
 //
-// The voice card also carries six buttons (pause/resume, next, shuffle, loop,
-// stop, leave) announced with `bot.buttons`; clicks arrive in
+// The voice card also carries seven buttons (pause/resume, next, shuffle,
+// video, loop, stop, leave) announced with `bot.buttons`; clicks arrive in
 // `interaction.created` and run the same actions as the text commands.
 import "./env.ts";
-import { t } from "./i18n.ts";
+import { lang, t } from "./i18n.ts";
 import "./locales/pt.ts";
 import "./locales/en.ts";
 import "./locales/es.ts";
@@ -51,6 +52,8 @@ import {
   type VoiceEntry,
 } from "@openvertice/bot-sdk";
 
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { commandIn, stripMention, splitPlay } from "./commands.ts";
 import {
   findRoom,
@@ -64,6 +67,7 @@ import {
 } from "./rooms.ts";
 import { Player } from "./player.ts";
 import { YouTube } from "./youtube.ts";
+import { VideoBroadcaster } from "./video.ts";
 
 const token = process.env.VERTICE_BOT_TOKEN;
 if (!token) {
@@ -147,6 +151,117 @@ const player = new Player({
     ),
   onEmpty: () => notify(t("notify.queue_empty")),
 });
+
+/**
+ * Video is off by default: the card button turns it on and off. The frame
+ * source only exists when it is first needed, so an audio-only session never
+ * pays for the video pipeline.
+ */
+let video: VideoBroadcaster | null = null;
+let videoOn = false;
+
+/** Positive integer from the environment, or the fallback. */
+const envNumber = (name: string, fallback: number): number => {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0
+    ? Math.max(2, Math.floor(value))
+    : fallback;
+};
+
+/** Published size: the card presets change it at runtime. */
+let videoWidth = envNumber("VERTICE_VIDEO_WIDTH", 1920);
+let videoHeight = envNumber("VERTICE_VIDEO_HEIGHT", 1080);
+
+/** Picture sizes offered on the card (16:9, even dimensions). */
+const VIDEO_SIZES: Record<number, { width: number; height: number }> = {
+  480: { width: 854, height: 480 },
+  720: { width: 1280, height: 720 },
+  1080: { width: 1920, height: 1080 },
+};
+
+/** Bundled "broadcast ended" card, one per bot language. */
+const END_IMAGES = {
+  pt: fileURLToPath(new URL("../assets/stream-ended.pt.png", import.meta.url)),
+  en: fileURLToPath(new URL("../assets/stream-ended.en.png", import.meta.url)),
+  es: fileURLToPath(new URL("../assets/stream-ended.es.png", import.meta.url)),
+} as const;
+const END_IMAGE = process.env.VERTICE_VIDEO_END_IMAGE?.trim()
+  ? resolve(process.env.VERTICE_VIDEO_END_IMAGE.trim())
+  : END_IMAGES[lang];
+
+/** Custom card text; without it the bundled art keeps its baked-in text. */
+const END_TITLE = process.env.VERTICE_VIDEO_END_TEXT?.trim();
+const END_SUBTITLE = process.env.VERTICE_VIDEO_END_SUBTITLE?.trim();
+const END_TEXT =
+  END_TITLE || END_SUBTITLE
+    ? {
+        title: END_TITLE || t("video.ended"),
+        subtitle: END_SUBTITLE || t("video.ended_subtitle"),
+      }
+    : undefined;
+
+/** Applies a size preset; a running encoder re-seeks at the same position. */
+const setVideoSize = (width: number, height: number): void => {
+  videoWidth = width;
+  videoHeight = height;
+  video?.setSize(width, height);
+};
+
+/** YouTube quality that covers the published picture height. */
+const sourceQualityFor = (height: number): string =>
+  height >= 1080
+    ? "1080p"
+    : height >= 720
+      ? "720p"
+      : height >= 480
+        ? "480p"
+        : "360p";
+
+/** The video pump, created on the first use. */
+const videoPump = (): VideoBroadcaster => {
+  if (!video) {
+    video = new VideoBroadcaster({
+      open: (id, height) => youtube.openVideo(id, sourceQualityFor(height)),
+      // The player position is the track clock: turning video on in the middle
+      // of a song starts the picture at that same second.
+      state: () => ({
+        id: player.current?.id ?? null,
+        position: player.position,
+        paused: player.state === "paused",
+      }),
+      width: videoWidth,
+      height: videoHeight,
+      fps: envNumber("VERTICE_VIDEO_FPS", 30),
+      bitrate: envNumber("VERTICE_VIDEO_BITRATE", 5000),
+      endImage: END_IMAGE,
+      endTitle: END_TEXT?.title,
+      endSubtitle: END_TEXT?.subtitle,
+      onFail: (error) => notify(t("video.failed", { error: messageOf(error) })),
+      log: (line) => console.log(`[video] ${line}`),
+    });
+  }
+  return video;
+};
+
+/** Goes on air with picture (`voice.publish` announces the presence too). */
+const turnVideoOn = async (): Promise<void> => {
+  const pump = videoPump();
+  try {
+    await voice.publish(pump.track);
+  } catch (error) {
+    pump.stop();
+    throw error;
+  }
+  pump.start();
+  videoOn = true;
+};
+
+/** Takes the picture off air, keeping the audio where it is. */
+const turnVideoOff = async (): Promise<void> => {
+  videoOn = false;
+  video?.stop();
+  await voice.publish(null);
+};
 
 /** Voice rooms unlocked by the panel for the bot. Accepts the channel objects
  * of the English contract, the bare codes older servers send, and the
@@ -621,6 +736,42 @@ const actions: Record<string, Action> = {
     },
   },
 
+  video: {
+    description: t("desc.video"),
+    async execute({ reply, rest }) {
+      const asked = /^(\d{3,4})p?$/i.exec(rest.trim())?.[1];
+      if (asked) {
+        const preset = VIDEO_SIZES[Number(asked)];
+        if (!preset) {
+          await reply(t("video.quality_usage"));
+          return;
+        }
+        setVideoSize(preset.width, preset.height);
+        await reply(t("video.quality_ok", { height: asked }));
+        return;
+      }
+      if (videoOn) {
+        await turnVideoOff();
+        await reply(t("video.off"));
+        return;
+      }
+      if (!voice.channel) {
+        await reply(t("video.no_room"));
+        return;
+      }
+      try {
+        await turnVideoOn();
+      } catch (error) {
+        video?.stop();
+        videoOn = false;
+        await voice.publish(null).catch(() => undefined);
+        await reply(t("video.failed", { error: messageOf(error) }));
+        return;
+      }
+      await reply(player.current ? t("video.on") : t("video.waiting"));
+    },
+  },
+
   queue: {
     description: t("desc.queue"),
     async execute(context) {
@@ -640,9 +791,10 @@ const actions: Record<string, Action> = {
 };
 
 // --- Card buttons (voice stage) ---------------------------------------------
-// Six icon buttons under the bot name: pause/resume, next, shuffle, loop,
-// stop and leave. A click arrives in `interaction.created` with the action id,
-// so the button runs exactly the same action as the text command.
+// Seven icon buttons under the bot name (pause/resume, next, shuffle, video,
+// loop, stop, leave) plus a text item with the 480p/720p/1080p presets. A click
+// arrives in `interaction.created` with the action id, so the button runs
+// exactly the same action as the text command.
 const ICONS = {
   pause:
     '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
@@ -654,11 +806,25 @@ const ICONS = {
   stop: '<svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>',
   leave:
     '<svg viewBox="0 0 24 24"><path d="M10 3H5v18h5v-2H7V5h3V3zm4.6 5.6L13.2 10l2 2H9v2h6.2l-2 2 1.4 1.4L19 12l-4.4-4.4z"/></svg>',
+  video: `
+<svg width="800px" height="800px" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M22 16.0001V12.0001C22 9.17169 22 7.75747 21.1213 6.87879C20.296 6.05349 18.9983 6.00336 16.5 6.00031V21.9999C18.9983 21.9969 20.296 21.9467 21.1213 21.1214C22 20.2428 22 18.8285 22 16.0001ZM19 11C19.5523 11 20 11.4477 20 12C20 12.5523 19.5523 13 19 13C18.4477 13 18 12.5523 18 12C18 11.4477 18.4477 11 19 11ZM19 15C19.5523 15 20 15.4477 20 16C20 16.5523 19.5523 17 19 17C18.4477 17 18 16.5523 18 16C18 15.4477 18.4477 15 19 15Z"/>
+<path d="M15.5694 3.48811L13.4163 6.00011H15V22.0001L8 22.0001C5.17157 22.0001 3.75736 22.0001 2.87868 21.1214C2 20.2428 2 18.8285 2 16.0001V12.0001C2 9.17169 2 7.75747 2.87868 6.87879C3.75736 6.00011 5.17157 6.00011 8 6.00011H10.5837L8.43054 3.48811C8.16098 3.17361 8.1974 2.70014 8.51189 2.43057C8.82639 2.16101 9.29986 2.19743 9.56943 2.51192L12 5.34757L14.4305 2.51192C14.7001 2.19743 15.1736 2.161 15.4881 2.43057C15.8026 2.70014 15.839 3.17361 15.5694 3.48811Z"/>
+</svg>
+`,
+  videoOff: `<svg width="800px" height="800px" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M22 16.0001V12.0001C22 9.17169 22 7.75747 21.1213 6.87879C20.296 6.05349 18.9983 6.00336 16.5 6.00031V21.9999C18.9983 21.9969 20.296 21.9467 21.1213 21.1214C22 20.2428 22 18.8285 22 16.0001ZM19 11C19.5523 11 20 11.4477 20 12C20 12.5523 19.5523 13 19 13C18.4477 13 18 12.5523 18 12C18 11.4477 18.4477 11 19 11ZM19 15C19.5523 15 20 15.4477 20 16C20 16.5523 19.5523 17 19 17C18.4477 17 18 16.5523 18 16C18 15.4477 18.4477 15 19 15Z" fill="#ef806b"/>
+<path d="M15.5694 3.48811L13.4163 6.00011H15V22.0001L8 22.0001C5.17157 22.0001 3.75736 22.0001 2.87868 21.1214C2 20.2428 2 18.8285 2 16.0001V12.0001C2 9.17169 2 7.75747 2.87868 6.87879C3.75736 6.00011 5.17157 6.00011 8 6.00011H10.5837L8.43054 3.48811C8.16098 3.17361 8.1974 2.70014 8.51189 2.43057C8.82639 2.16101 9.29986 2.19743 9.56943 2.51192L12 5.34757L14.4305 2.51192C14.7001 2.19743 15.1736 2.161 15.4881 2.43057C15.8026 2.70014 15.839 3.17361 15.5694 3.48811Z" fill="#ef806b"/>
+</svg>`,
+  quality: `<svg width="800px" height="800px" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M2 12C2 7.28595 2 4.92893 3.46447 3.46447C4.92893 2 7.28595 2 12 2C16.714 2 19.0711 2 20.5355 3.46447C22 4.92893 22 7.28595 22 12C22 16.714 22 19.0711 20.5355 20.5355C19.0711 22 16.714 22 12 22C7.28595 22 4.92893 22 3.46447 20.5355C2 19.0711 2 16.714 2 12ZM6.25 8C6.25 7.58579 5.91421 7.25 5.5 7.25C5.08579 7.25 4.75 7.58579 4.75 8V16C4.75 16.4142 5.08579 16.75 5.5 16.75C5.91421 16.75 6.25 16.4142 6.25 16V12.75H9.56482V16C9.56482 16.4142 9.9006 16.75 10.3148 16.75C10.729 16.75 11.0648 16.4142 11.0648 16V8C11.0648 7.58579 10.729 7.25 10.3148 7.25C9.9006 7.25 9.56482 7.58579 9.56482 8V11.25H6.25V8ZM11.9722 8.8C11.9722 7.81979 12.8753 7.25 13.6852 7.25C16.6224 7.25 19.25 9.25248 19.25 12C19.25 14.7475 16.6224 16.75 13.6852 16.75C12.8753 16.75 11.9722 16.1802 11.9722 15.2V8.8ZM13.4722 8.82154C13.4749 8.81881 13.4785 8.81535 13.4835 8.81121C13.5161 8.78415 13.585 8.75 13.6852 8.75C16.0663 8.75 17.75 10.3292 17.75 12C17.75 13.6708 16.0663 15.25 13.6852 15.25C13.585 15.25 13.5161 15.2159 13.4835 15.1888C13.4785 15.1847 13.4749 15.1812 13.4722 15.1785V8.82154Z"/>
+</svg>`,
 } as const;
 
 const BUTTON_ACTIONS: Record<string, keyof typeof actions> = {
   "radio.next": "next",
   "radio.shuffle": "shuffle",
+  "radio.video": "video",
   "radio.stop": "stop",
   "radio.leave": "leave",
 };
@@ -683,8 +849,26 @@ const refreshButtons = (): void => {
       Icone: ICONS.loop,
       actionText: t("btn.loop", { mode: player.loop }),
     },
+
+    {
+      action: "radio.video",
+      Icone: videoOn ? ICONS.videoOff : ICONS.video,
+      actionText: videoOn ? t("btn.video_off") : t("btn.video"),
+    },
+    {
+      texto: `${t("video.quality")}: ${videoHeight}p \n [480p] [720p] [1080p]`,
+      Icone: ICONS.quality,
+      actions: {
+        "480p": { action: "radio.size.480", actionText: "480p" },
+        "720p": { action: "radio.size.720", actionText: "720p" },
+        "1080p": { action: "radio.size.1080", actionText: "1080p" },
+      },
+    },
+
     { action: "radio.stop", Icone: ICONS.stop, actionText: t("btn.stop") },
     { action: "radio.leave", Icone: ICONS.leave, actionText: t("btn.leave") },
+    // Text item: the card shows the current size; the click opens a popup with
+    // the three presets. Keys become buttons on the popup.
   ];
   bot.buttons(buttons);
   // Old servers only understand the Portuguese action field; the new ones
@@ -747,6 +931,18 @@ bot.on("interaction.created", ({ action, sala, autor, autorVoz }) => {
   console.log(`${autor ?? "?"} clicked ${action}${sala ? ` in ${sala}` : ""}`);
   void (async () => {
     try {
+      const size = /^radio\.size\.(\d+)$/.exec(action);
+      if (size) {
+        const height = Number(size[1]);
+        const preset = VIDEO_SIZES[height];
+        if (!preset) {
+          await context.reply(t("video.quality_usage"));
+          return;
+        }
+        setVideoSize(preset.width, preset.height);
+        await context.reply(t("video.quality_ok", { height }));
+        return;
+      }
       if (action === "radio.toggle") {
         const chosen =
           player.state === "paused" ? actions.resume! : actions.pause!;
@@ -843,6 +1039,7 @@ bot.on("mention", (message) => {
 
 bot.on("voice.peer.joined", ({ nome }) => console.log(`entered ${nome}`));
 bot.on("voice.left", () => {
+  void turnVideoOff().catch(() => undefined);
   player.stop();
   refreshButtons();
 });
@@ -867,6 +1064,7 @@ console.log(t("connected", { user: bot.bot?.usuario ?? "" }));
 console.log(t("voice_rooms", { rooms: listRooms(voiceRooms()) }));
 
 const shutdown = async () => {
+  video?.stop();
   player.stop();
   voice.leave();
   // Leaves `voice.leave` to exit on the socket: without it, the server only

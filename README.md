@@ -1,275 +1,298 @@
-# Rádio do Vértice
+# Vértice Radio
 
-Bot de voz do Vértice: entra na sala, toca o **áudio do YouTube** (link, playlist
-ou busca pelo nome) e atende `!play`, `!pause`, `!resume`, `!playlist`, entre
-outros comandos — em qualquer canal de texto em que ele possa escutar. Sem
-argumento de sala, ele entra na sala de voz de quem chamou (`autorVoz` do evento).
+Vértice voice bot: joins the room, plays **YouTube audio** (link, playlist, or
+search by name) and handles `!play`, `!pause`, `!resume`, `!playlist`, and other
+commands — in any text channel it can listen to. Without a room argument, it
+joins the voice room the caller is in (`autorVoz` from the event).
 
-É um projeto à parte do SDK (`../vertice-bot-sdk`): aqui mora o processo do bot,
-com a fila, o player e os comandos. Do SDK vêm `Bot`, `Voice` e o transporte de
-voz `werift`; nada do servidor é alterado. O SDK usado no build é o tarball
-versionado em `vendor/`, então o repositório e a imagem Docker são autossuficientes.
+It is a project of its own, separate from the SDK (`../vertice-bot-sdk`): the bot
+process lives here, with the queue, the player and the commands. `Bot`, `Voice`
+and the `werift` voice transport come from the SDK; nothing on the server is
+changed. The SDK is installed from the registry
+(`@openvertice/bot-sdk@^0.4.4`), like the other dependencies.
 
-## Requisitos
+## Requirements
 
-- **Node 22.18+** (testado no 24) — o bot roda os `.ts` direto, sem build.
-- **ffmpeg** no `PATH` — é quem decodifica o áudio do YouTube.
-- Um **servidor do Vértice** e um **bot** criado no painel (aba Bots). O painel
-  precisa liberar:
-  - canais de **texto** com `escutar` (e `falar`, se ele for responder lá);
-  - as **salas de voz** em que ele pode entrar.
+- **Node 22.18+** (tested on 24) — the bot runs the `.ts` files directly, with no
+  build step.
+- **ffmpeg** on the `PATH` — it is what decodes the YouTube audio.
+- A **Vértice server** and a **bot** created in the panel (Bots tab). The panel
+  must grant:
+  - **text** channels with `escutar` ("listen"), and `falar` ("speak") if it
+    should reply there;
+  - the **voice rooms** it may join.
 
-## Instalação
+## Installation
 
 ```bash
 pnpm install
 ```
 
-Dependências de runtime: `@openvertice/bot-sdk` (tarball em
-`vendor/openvertice-bot-sdk-0.3.1.tgz`) e `youtubei.js`. O transporte de voz usa
-`werift` + `opusscript`, ambos JavaScript/WASM: não há compilação nativa.
+Runtime dependencies: `@openvertice/bot-sdk@^0.4.4` (registry) and
+`youtubei.js`. The voice transport uses `werift` + `opusscript`, both
+JavaScript/WASM: there is no native compilation.
 
-### Atualizar o SDK
+### Updating the SDK
 
-Com o SDK local em `../vertice-bot-sdk`:
+The SDK is a regular registry dependency. To bump the version:
+
+```bash
+pnpm add @openvertice/bot-sdk@latest
+pnpm install
+```
+
+`pnpm-workspace.yaml` exempts the versions listed in `minimumReleaseAgeExclude`
+from pnpm's minimum release age policy; when adopting a new version, add it to
+that list.
+
+To test a local SDK (`../vertice-bot-sdk`) before publishing, pack the tarball
+and install straight from it:
 
 ```bash
 cd ../vertice-bot-sdk
 npm pack --pack-destination ../vertice-bot/vendor
 
 cd ../vertice-bot
-# se a versão mudou, ajuste o caminho em package.json
-pnpm install
+pnpm add ./vendor/openvertice-bot-sdk-<version>.tgz
 ```
 
-O `prepack` do SDK gera o `dist/` antes de criar o tarball. Sempre que o SDK
-mudar, gere um tarball novo e rode `pnpm install` para atualizar o lockfile.
+The SDK's `prepack` generates `dist/` before creating the tarball. When you
+finish testing, go back to the registry version so `pnpm-lock.yaml` does not
+point at a local file.
 
-> O `0.3.1` publicado no npm ainda é a versão antiga (transporte `wrtc` e API em
-> português). O tarball de `vendor/` é gerado do fonte local com a API nova
-> (`createWeriftTransport`, `Voice`, `Bot.channels`), por isso o bot não usa a
-> versão do registro.
+> `vendor/` only holds test tarballs. The `openvertice-bot-sdk-0.3.1.tgz` there
+> is historical (`wrtc` transport and Portuguese API) and is not used by the
+> current `package.json`.
 
-## Configuração
+## Configuration
 
-Copie `.env.example` para `.env` e preencha:
+Copy `.env.example` to `.env` and fill it in:
 
 ```ini
-VERTICE_BOT_TOKEN=vtb_…            # painel → aba Bots (aparece uma vez)
-VERTICE_URL=http://localhost:8080  # padrão se faltar
-# VERTICE_CHANNEL=PATIO            # opcional: sala padrão (VERTICE_CANAL também é aceito)
-# VERTICE_LANG=pt                  # opcional: pt, en (padrão) ou es
+VERTICE_BOT_TOKEN=vtb_…            # panel → Bots tab (shown once)
+VERTICE_URL=http://localhost:8080  # default when missing
+# VERTICE_CHANNEL=PATIO            # optional: default room (VERTICE_CANAL is also accepted)
+# VERTICE_LANG=pt                  # optional: pt, en (default) or es
 ```
 
-O `.env` é lido na partida (`src/env.ts`), com o leitor nativo do Node; variável
-de ambiente ganha do arquivo.
+`.env` is read at startup (`src/env.ts`) with Node's native reader; an
+environment variable wins over the file.
 
-## Rodando
+## Running
 
 ```bash
-npm start                 # = npm run radio = node ./src/radio.ts (TS direto)
-npm run build             # opcional: gera dist/ (JS + .d.ts)
-node dist/radio.js        # depois do build
+npm start                 # = npm run radio = node ./src/radio.ts (TS directly)
+npm run build             # optional: generates dist/ (JS + .d.ts)
+node dist/radio.js        # after the build
 ```
 
 ## Docker
 
-O `Dockerfile` monta uma imagem Node 24 com o `ffmpeg` e as dependências de
-produção. O SDK entra pelo tarball de `vendor/`, então o build não depende de
-`../vertice-bot-sdk` nem de rede para o pacote local. O `docker-compose.yml` sobe
-o bot lendo o mesmo `.env`:
+The `Dockerfile` builds a Node 24 image with `ffmpeg` and the production
+dependencies installed from the registry through `pnpm-lock.yaml` (SDK
+included). The build does not depend on `../vertice-bot-sdk`.
+`docker-compose.yml` starts the bot reading the same `.env`:
 
 ```bash
-cp .env.example .env        # e preencha VERTICE_BOT_TOKEN
+cp .env.example .env        # and fill in VERTICE_BOT_TOKEN
 docker compose up -d --build
-docker compose logs -f bot  # o bot não abre porta: o log é o painel
+docker compose logs -f bot  # the bot opens no port: the log is the dashboard
 docker compose down
 ```
 
-Não há etapa de build na imagem: o Node 24 roda os `.ts` direto, e o `dist/`
-local fica de fora pelo `.dockerignore`. O `.env` também não entra na imagem —
-ele é lido pelo compose (`env_file`).
+There is no build stage in the image: Node 24 runs the `.ts` files directly, and
+the local `dist/` is left out by `.dockerignore`. `.env` is not baked into the
+image either — compose reads it (`env_file`).
 
-**Rede.** Dentro do container, `localhost` é o próprio container, então o
-compose aponta `VERTICE_URL` para `http://host.docker.internal:8080` (o
-`extra_hosts` faz esse nome resolver até no Linux). Servidor em outro lugar:
+> The `Dockerfile` still copies `vendor/` into the context. Since the directory
+> is not versioned, on a clean clone remove that line (`COPY vendor ./vendor`)
+> or create the directory before building.
+
+**Network.** Inside the container, `localhost` is the container itself, so
+compose points `VERTICE_URL` at `http://host.docker.internal:8080` (`extra_hosts`
+makes that name resolve on Linux too). Server somewhere else:
 
 ```ini
-VERTICE_URL_DOCKER=https://vertice.exemplo.com
+VERTICE_URL_DOCKER=https://vertice.example.com
 ```
 
-Se o bot entrar na sala e **não sair som** (WebRTC do container para a máquina
-anfitriã sem STUN/TURN alcançável), troque o serviço para `network_mode: host` —
-aí o `VERTICE_URL` do `.env` (`http://localhost:8080`) volta a valer.
+If the bot joins the room and **no sound comes out** (WebRTC from the container
+to the host machine without a reachable STUN/TURN), switch the service to
+`network_mode: host` — then the `.env` `VERTICE_URL` (`http://localhost:8080`)
+applies again.
 
-## Comandos
+## Commands
 
-| Comando | O que faz |
+| Command | What it does |
 |---|---|
-| `!play <link>` | toca o vídeo; um link de playlist toca a playlist inteira; `watch?v=…&list=…` toca só o vídeo |
-| `!play <termo>` | **busca** e toca o primeiro resultado (ao vivo fica de fora) |
-| `!play <link\|termo> <sala>` | força a sala de voz |
-| `!pause` | pausa (a track continua no ar, em silêncio) |
-| `!resume` | volta de onde parou |
-| `!playlist` / `!queue` | mostra a sala, o que está tocando e as próximas 15 |
-| `!next` / `!skip` | pula para a próxima faixa |
-| `!shuffle` | embaralha a fila |
-| `!loop [off\|track\|queue]` | define a repetição: desligada, faixa atual ou fila inteira |
-| `!preview` | mostra a próxima faixa |
-| `!enter [sala]` | entra na voz sem tocar nada (sem argumento, na sala de quem chamou) |
-| `!stop` | para a reprodução e limpa a fila (continua na sala de voz) |
-| `!leave` | sai da voz e limpa a fila |
-| `!help` | lista os comandos disponíveis |
+| `!play <link>` | plays the video; a playlist link plays the whole playlist; `watch?v=…&list=…` plays only the video |
+| `!play <term>` | **searches** and plays the first result (live ones are skipped) |
+| `!play <link\|term> <room>` | forces the voice room |
+| `!pause` | pauses (the track stays on air, in silence) |
+| `!resume` | resumes from where it stopped |
+| `!playlist` / `!queue` | shows the room, what is playing, and the next 15 |
+| `!next` / `!skip` | skips to the next track |
+| `!shuffle` | shuffles the queue |
+| `!loop [off\|track\|queue]` | sets the repeat mode: off, current track, or whole queue |
+| `!preview` | shows the next track |
+| `!enter [room]` | joins voice without playing anything (no argument: the caller's room) |
+| `!stop` | stops playback and clears the queue (stays in the voice room) |
+| `!leave` | leaves voice and clears the queue |
+| `!help` | lists the available commands |
 
-### Botões no card do bot
+### Bot card buttons
 
-No palco de voz, o card do bot mostra seis botões que executam as mesmas ações
-dos comandos de texto:
+On the voice stage, the bot card shows six buttons that run the same actions as
+the text commands:
 
-| Botão | Ação |
+| Button | Action |
 |---|---|
-| Pausar / Retomar | alterna conforme o estado (`radio.toggle`) |
-| Próxima | `!next` |
-| Embaralhar | `!shuffle` |
-| Repetir | cicla `off → track → queue` e mostra o modo atual |
-| Parar | `!stop` (para e limpa a fila, continua na sala) |
-| Sair | `!leave` |
+| Pause / Resume | toggles according to the state (`radio.toggle`) |
+| Next | `!next` |
+| Shuffle | `!shuffle` |
+| Repeat | cycles `off → track → queue` and shows the current mode |
+| Stop | `!stop` (stops and clears the queue, stays in the room) |
+| Leave | `!leave` |
 
-O rótulo de pausa/retomar e o de repetição são atualizados na hora
-(`bot.buttons([...])`), sem reconectar. Os cliques chegam em
-`interaction.created` e respondem no canal de texto do card.
+The pause/resume and repeat labels update on the fly (`bot.buttons([...])`)
+without reconnecting. Clicks arrive in `interaction.created` and are answered in
+the card's text channel.
 
-- **A sala de quem chamou manda**: o evento da mensagem traz `autorVoz` — a sala
-  de voz em que o autor estava ao escrever — e o bot entra nela sem precisar de
-  argumento. Vale para `!play` e `!enter`; `!play <link> OUTRA` ainda força
-  outra sala.
+- **The caller's room wins**: the message event carries `autorVoz` — the voice
+  room the author was in when writing — and the bot joins it without needing an
+  argument. Applies to `!play` and `!enter`; `!play <link> OTHER` still forces
+  another room.
 
-- **Todos os canais** (`*` no painel): além da sala do autor, a do canal de texto
-  de mesmo código (ou nome) e a pedida no comando entram mesmo que a sala tenha
-  nascido **depois** da conexão — a lista da descoberta é uma foto do momento,
-  e o servidor é quem decide se a entrada vale.
+- **All channels** (`*` in the panel): besides the author's room, the room of
+  the text channel with the same code (or name) and the room requested in the
+  command count even if the room was created **after** the connection — the
+  discovery list is a snapshot of the moment, and the server decides whether the
+  join is valid.
 
-- **Prefixo** é o do canal, no painel (`!`, `?`, `/`…). Com `/` lá, o mesmo
-  comando vira `/play` e aparece no autocompletar do compositor — o bot anuncia
-  os comandos no `identify`.
-- **`@bot`** funciona em qualquer canal, inclusive nos que têm prefixo:
-  `@maiconbot play legião urbana`. É o jeito de chamar o bot numa sala que não é
-  de comandos.
+- **The prefix** is the channel's, set in the panel (`!`, `?`, `/`…). With `/`
+  there, the same command becomes `/play` and shows up in the composer
+  autocomplete — the bot announces the commands on `identify`.
+- **`@bot`** works in any channel, including prefixed ones:
+  `@maiconbot play legião urbana`. It is the way to call the bot in a room that
+  is not a command channel.
 
-## Onde ele toca
+## Where it plays
 
-`message.created` e `mention` trazem **`autorVoz`**: a sala de voz em que quem
-escreveu estava naquele instante (`null` = fora da voz). É um retrato do evento,
-não presença ao vivo — da voz o gateway só entrega os eventos da sala em que o
-próprio bot está. Com isso, `!play` escrito de dentro de uma chamada entra
-direto na sala de quem pediu. A ordem completa (`src/rooms.ts` + `src/radio.ts`):
+`message.created` and `mention` carry **`autorVoz`**: the voice room the writer
+was in at that instant (`null` = not in voice). It is a snapshot of the event,
+not live presence — for voice, the gateway only delivers events for the room the
+bot itself is in. With that, `!play` written from inside a call goes straight to
+the requester's room. The full order (`src/rooms.ts` + `src/radio.ts`):
 
-1. a sala pedida no comando (`!play … patio`);
-2. a sala de voz em que **quem chamou** estava (`message.autorVoz`) — se ela
-   estiver liberada para o bot;
-3. a sala em que o bot já está;
-4. `VERTICE_CHANNEL` (ou o legado `VERTICE_CANAL`);
-5. a sala de voz com **mesmo código ou nome** do canal de texto de origem
-   (`!play` em `#musica` → `MUSICA`);
-6. **entra nas salas liberadas até achar uma com gente** (salas só com bots não
-   contam) — para quando ninguém que pediu está na voz;
-7. a única sala liberada;
-8. se nada disso decidir, responde ensinando:
+1. the room requested in the command (`!play … patio`);
+2. the voice room **the caller** was in (`message.autorVoz`) — if it is unlocked
+   for the bot;
+3. the room the bot is already in;
+4. `VERTICE_CHANNEL` (or the legacy `VERTICE_CANAL`);
+5. the voice room with the **same code or name** as the source text channel
+   (`!play` in `#musica` → `MUSICA`);
+6. **joins the unlocked rooms until it finds one with people** (rooms with only
+   bots do not count) — for when nobody who asked is in voice;
+7. the only unlocked room;
+8. if none of that decides, it replies with guidance:
    `não sei em qual sala tocar: diga no comando (ex.: !play <link> PATIO)`.
 
-Trocar de sala limpa a fila — inclusive quando o passo 2 arrasta o bot para a
-sala de quem chamou. No passo 6 o bot entra e sai de salas vazias até achar
-alguém (leva ~1 s): quem estiver lá vê o bot entrar/sair uma vez.
+Switching rooms clears the queue — including when step 2 drags the bot into the
+caller's room. In step 6 the bot enters and leaves empty rooms until it finds
+someone (takes ~1 s): anyone there sees the bot join/leave once.
 
-**Sala listada mas recusada.** O painel lista as salas de voz do bot, mas quem
-autoriza a entrada é o servidor: numa sala privada (ou com liberação mudada
-depois do `identify`) o `voice.join` é recusado com `O bot não tem acesso a esta
-sala`. Quando a escolha é automática, o bot tenta a próxima da lista e diz na
-resposta qual recusou (`… em PATIO (SALA2 não aceitou o bot)`) — a recusada fica
-de fora até ele reconectar. Numa sala **pedida** (`!play <link> SALA2`) não há
-troca: ele responde o erro, porque trocar de sala por conta própria seria pior.
-Na partida, o log mostra `voice rooms unlocked: …` (ou `salas de voz liberadas:
-…` com `VERTICE_LANG=pt`) — é o que separa "faltou liberar no painel" de "o
-servidor recusou".
+**Room listed but refused.** The panel lists the bot's voice rooms, but the
+server authorizes the join: in a private room (or one whose permissions changed
+after `identify`) `voice.join` is refused with `O bot não tem acesso a esta
+sala`. When the choice is automatic, the bot tries the next one in the list and
+says in the reply which one it refused (`… em PATIO (SALA2 não aceitou o bot)`)
+— the refused one stays out until it reconnects. In a **requested** room
+(`!play <link> SALA2`) there is no fallback: it replies with the error, because
+switching rooms on its own would be worse. At startup, the log shows
+`voice rooms unlocked: …` (or `salas de voz liberadas: …` with
+`VERTICE_LANG=pt`) — that is what separates "missing unlock in the panel" from
+"the server refused".
 
-## Como o áudio sai
+## How the audio comes out
 
 ```
-link/termo  →  youtubei.js  →  bytes do CDN  →  ffmpeg  →  PCM 48 kHz mono  →  fonte do werift
+link/term  →  youtubei.js  →  CDN bytes  →  ffmpeg  →  PCM 48 kHz mono  →  werift source
 ```
 
-- `youtubei.js` resolve o link/busca e entrega uma URL de áudio do CDN. O cliente
-  usado é o **`VISIONOS`** (`src/youtube.ts`): com `WEB` os formatos vêm sem URL
-  (PO token) e com `IOS`/`ANDROID_VR` o CDN só serve os primeiros ~2 MB.
-- O download vai em **blocos de 1 MB com `Range`** (o CDN recusa `Range` aberto e
-  blocos de 10 MB), e a pressão do `stdin` do ffmpeg freia o download quando
-  ninguém está consumindo o PCM.
-- O ffmpeg entrega **PCM s16le, 48 kHz, mono**, que é o que a fonte do `werift`
-  aceita: blocos de **480 amostras (10 ms)**.
-- O `Player` (`src/player.ts`) manda um bloco a cada 10 ms **pelo relógio** (o
-  `setInterval` atrasa ~0,7%), com teto de quadros por tique para um travamento
-  não virar rajada. Pausado, ele manda silêncio — a track nunca "morre".
-- A track publicada sai da **mesma fonte** que o player alimenta
-  (`track: source.createTrack()`); sem isso o bot publicaria silêncio.
+- `youtubei.js` resolves the link/search and returns a CDN audio URL. The client
+  used is **`VISIONOS`** (`src/youtube.ts`): with `WEB` the formats come without
+  a URL (PO token) and with `IOS`/`ANDROID_VR` the CDN only serves the first
+  ~2 MB.
+- The download goes in **1 MB `Range` chunks** (the CDN refuses open-ended
+  `Range` and 10 MB chunks), and ffmpeg `stdin` pressure throttles the download
+  when nobody is consuming the PCM.
+- ffmpeg delivers **PCM s16le, 48 kHz, mono**, which is what the `werift` source
+  accepts: **480-sample (10 ms)** blocks.
+- The `Player` (`src/player.ts`) sends one block every 10 ms **by the clock**
+  (`setInterval` drifts ~0.7%), with a per-tick frame cap so a stall does not
+  become a burst. While paused, it sends silence — the track never "dies".
+- The published track comes from the **same source** the player feeds
+  (`track: source.createTrack()`); without that the bot would publish silence.
 
-## Testes
+## Tests
 
 ```bash
-npm test          # node --test src/*.test.ts (fonte e YouTube falsos, sem rede)
+npm test          # node --test on the four *.test.ts (fake sources and YouTube, no network)
 npm run typecheck # tsc --noEmit
-npm run build     # gera dist/ (JS + .d.ts)
+npm run build     # generates dist/ (JS + .d.ts)
 ```
 
-Os testes cobrem a leitura dos comandos (`commands.test.ts`), a escolha da sala
-(`rooms.test.ts`), o player com uma fonte de mentira (`player.test.ts`) e a
-leitura de links (`youtube.test.ts`). Nada ali abre socket nem chama o YouTube.
+The tests cover command parsing (`commands.test.ts`), room selection
+(`rooms.test.ts`), the player with a fake source (`player.test.ts`), and link
+parsing (`youtube.test.ts`). None of them opens a socket or calls YouTube.
 
-## Estrutura
+## Structure
 
 ```
 src/
-  radio.ts      comandos, sala, ligação com Bot/Voice e encerramento
-  player.ts     fila, pausa/resume, loop e o relógio de 10 ms
-  youtube.ts    youtubei.js + ffmpeg (busca, playlist e PCM)
-  rooms.ts      escolha da sala de voz (funções puras)
-  commands.ts   leitura do comando (`!`, `/`, `@bot`, link × termo × sala)
-  env.ts        `.env` com o leitor nativo do Node
-  i18n.ts       tradução (pt/en/es)
-  locales/      dicionários de pt, en e es
+  radio.ts      commands, room, Bot/Voice wiring and shutdown
+  player.ts     queue, pause/resume, loop and the 10 ms clock
+  youtube.ts    youtubei.js + ffmpeg (search, playlist and PCM)
+  rooms.ts      voice room selection (pure functions)
+  commands.ts   command parsing (`!`, `/`, `@bot`, link × term × room)
+  env.ts        `.env` with Node's native reader
+  i18n.ts       translation (pt/en/es)
+  locales/      pt, en and es dictionaries
 vendor/
-  openvertice-bot-sdk-0.3.1.tgz  SDK empacotado para instalação e Docker
+  openvertice-bot-sdk-0.3.1.tgz  old SDK tarball (historical; unused)
 ```
 
-## Limites e armadilhas
+## Limits and pitfalls
 
-- **1 `identify` por minuto por bot** no servidor: reiniciar o bot logo em seguida
-  dá `Muitas partidas seguidas; espere um minuto.`
-- **Playlist**: o bot pega a primeira página (**50 faixas**).
-- **Busca**: pega o primeiro vídeo que não seja ao vivo. Se não for o que a
-  pessoa queria, é só ser mais específico ou mandar o link.
-- **`!play` troca de sala** quando a sala escolhida é diferente — inclusive
-  quando ela vem do `autorVoz` (a sala de quem chamou); nesse caso a fila é
-  limpa (não mistura áudio em salas diferentes).
-- **`autorVoz` é um retrato**: vale a sala em que a pessoa estava *no instante
-  da mensagem*. Se ela sair da voz logo depois (ou a sala não estiver liberada
-  para o bot), a escolha cai para as pistas seguintes.
-- O áudio depende do CDN do YouTube: vídeo privado, bloqueado por região ou
-  removido cai em `não consegui tocar "…"` e a fila segue para a próxima.
-- O SDK é instalado do tarball de `vendor/`; se `../vertice-bot-sdk` mudar, gere
-  um tarball novo (veja **Atualizar o SDK**) antes de reinstalar.
+- **1 `identify` per minute per bot** on the server: restarting the bot right
+  after gives `Muitas partidas seguidas; espere um minuto.`
+- **Playlist**: the bot takes the first page (**50 tracks**).
+- **Search**: takes the first video that is not live. If it is not what the
+  person wanted, just be more specific or send the link.
+- **`!play` switches rooms** when the chosen room is different — including when
+  it comes from `autorVoz` (the caller's room); in that case the queue is
+  cleared (it does not mix audio across rooms).
+- **`autorVoz` is a snapshot**: it means the room the person was in *at the
+  instant of the message*. If they leave voice right after (or the room is not
+  unlocked for the bot), the choice falls to the next hints.
+- Audio depends on the YouTube CDN: a private, region-blocked, or removed video
+  hits `não consegui tocar "…"` and the queue moves on to the next one.
+- The SDK comes from the registry (`^0.4.4`); if `../vertice-bot-sdk` changes,
+  pack a tarball and install from it to test (see **Updating the SDK**), then go
+  back to the registry.
 
-## Problemas comuns
+## Common problems
 
-As mensagens abaixo aparecem em português com `VERTICE_LANG=pt`; o padrão é
-inglês.
+The messages below appear in Portuguese with `VERTICE_LANG=pt`; the default is
+English.
 
-| Sintoma | Causa provável |
+| Symptom | Likely cause |
 |---|---|
-| `Falta VERTICE_BOT_TOKEN` | `.env` ausente ou sem o token (painel → aba Bots) |
-| `não consegui conectar: Token de bot inválido ou revogado.` | token girado/revogado no painel |
-| `não consegui entrar em SALA2: O bot não tem acesso a esta sala.` (ou `O bot não pode entrar em X.`) | sala listada no painel mas privada, ou liberação antiga: o bot já tenta outra nas escolhas automáticas; para usar SALA2, ajuste o acesso em "canais de voz" e reinicie o bot |
-| `não consegui entrar em nenhuma sala (…)` | nenhuma sala liberada aceitou o bot — confira "canais de voz" no painel e a linha `salas de voz liberadas:` do log |
-| `não consegui entrar: A voz não está ligada neste servidor.` | servidor sem o módulo de voz |
-| `nada encontrado para "…": nenhum resultado` | busca sem resultado (ou termo muito estranho) |
-| `o YouTube recusou o áudio (HTTP 403)` | URL do CDN expirada/bloqueada; tentar de novo |
-| Bot entra na sala e não se ouve nada | `ffmpeg` fora do `PATH` ou a track publicada não é a da fonte usada |
+| `Falta VERTICE_BOT_TOKEN` | missing `.env` or no token (panel → Bots tab) |
+| `não consegui conectar: Token de bot inválido ou revogado.` | token rotated/revoked in the panel |
+| `não consegui entrar em SALA2: O bot não tem acesso a esta sala.` (or `O bot não pode entrar em X.`) | room listed in the panel but private, or stale unlock: the bot already tries another one on automatic choices; to use SALA2, adjust access under "voice channels" and restart the bot |
+| `não consegui entrar em nenhuma sala (…)` | no unlocked room accepted the bot — check "voice channels" in the panel and the `salas de voz liberadas:` log line |
+| `não consegui entrar: A voz não está ligada neste servidor.` | server without the voice module |
+| `nada encontrado para "…": nenhum resultado` | search returned nothing (or a very odd term) |
+| `o YouTube recusou o áudio (HTTP 403)` | CDN URL expired/blocked; try again |
+| Bot joins the room and nothing is heard | `ffmpeg` not on the `PATH` or the published track is not the one from the source in use |

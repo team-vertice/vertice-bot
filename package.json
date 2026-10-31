@@ -16,6 +16,7 @@
   "type": "module",
   "dependencies": {
     "@openvertice/bot-sdk": "^0.4.4",
+    "werift": "0.25.2",
     "youtubei.js": "^18.3.0"
   },
   "devDependencies": {

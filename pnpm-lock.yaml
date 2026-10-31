@@ -11,6 +11,9 @@ importers:
       '@openvertice/bot-sdk':
         specifier: ^0.4.4
         version: 0.4.4
+      werift:
+        specifier: 0.25.2
+        version: 0.25.2
       youtubei.js:
         specifier: ^18.3.0
         version: 18.3.0

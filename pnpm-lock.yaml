@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@openvertice/bot-sdk':
-        specifier: file:../vertice-bot-sdk
-        version: file:../vertice-bot-sdk
+        specifier: ^0.4.2
+        version: 0.4.2
       youtubei.js:
         specifier: ^18.3.0
         version: 18.3.0
@@ -46,8 +46,8 @@ packages:
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
 
-  '@openvertice/bot-sdk@file:../vertice-bot-sdk':
-    resolution: {directory: ../vertice-bot-sdk, type: directory}
+  '@openvertice/bot-sdk@0.4.2':
+    resolution: {integrity: sha512-tu1rApmxeA2z2mPs7nHUH76iRjADdwjQZ5ULQD+Zn2wG/A6UeYWugWNZO8yA+Oo2d0L7sS+lURphdP98YuMeWA==}
     engines: {node: '>=22'}
 
   '@peculiar/asn1-cms@2.11.1':
@@ -335,7 +335,7 @@ snapshots:
 
   '@noble/hashes@1.8.0': {}
 
-  '@openvertice/bot-sdk@file:../vertice-bot-sdk':
+  '@openvertice/bot-sdk@0.4.2':
     dependencies:
       '@stacksjs/ts-webp': 0.1.7
       opusscript: 0.1.1

@@ -153,9 +153,7 @@ const player = new Player({
  * deprecated `voz` list (when the SDK did not rename it). */
 const voiceRooms = (): VoiceRoom[] => {
   type Raw = { code: string; name?: string; nome?: string } | string;
-  const channels = bot.channels as
-    | { voice?: Raw[]; voz?: Raw[] }
-    | null;
+  const channels = bot.channels as { voice?: Raw[]; voz?: Raw[] } | null;
   return (channels?.voice ?? channels?.voz ?? [])
     .map((room) =>
       typeof room === "string"

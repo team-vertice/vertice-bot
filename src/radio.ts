@@ -668,7 +668,7 @@ const BUTTON_ACTIONS: Record<string, keyof typeof actions> = {
 /** Rebuilds the card buttons; call after anything that changes the state. */
 const refreshButtons = (): void => {
   const paused = player.state === "paused";
-  bot.buttons([
+  const buttons = [
     {
       action: "radio.toggle",
       Icone: paused ? ICONS.play : ICONS.pause,
@@ -687,8 +687,25 @@ const refreshButtons = (): void => {
     },
     { action: "radio.stop", Icone: ICONS.stop, actionText: t("btn.stop") },
     { action: "radio.leave", Icone: ICONS.leave, actionText: t("btn.leave") },
-  ]);
+  ];
+  bot.buttons(buttons);
+  // Old servers only understand the Portuguese action field; the new ones
+  // understand both. Sending the alias keeps the card working on either.
+  if (bot.state === "ready") bot.act("buttons", { botoes: buttons });
 };
+
+/** Announces commands again after connecting (old servers ignore the
+ * English fields that `identify` carries, so they need `comandos`). */
+const announceCommands = (): void => {
+  if (bot.state !== "ready") return;
+  const commands = bot.commands;
+  bot.act("commands", { commands, comandos: commands });
+};
+
+bot.on("ready", () => {
+  announceCommands();
+  refreshButtons();
+});
 
 /** Executes an action and keeps the card in sync, for commands and buttons. */
 const runAction = async (name: string, context: Context): Promise<void> => {

@@ -168,8 +168,16 @@ const voiceRooms = (): VoiceRoom[] => {
     .filter((room) => Boolean(room.code));
 };
 /** Channel command prefix (`!`, `/`, or none). */
-const prefixOf = (code: string): string | null =>
-  bot.channels?.text.find((channel) => channel.code === code)?.prefixo ?? null;
+const textChannelOf = (code: string) =>
+  bot.channels?.text.find((channel) => channel.code === code) ??
+  bot.channels?.text.find((channel) => channel.code === "*") ??
+  null;
+
+/** Channel prefix, or `null` when the server did not send one. */
+const prefixOf = (code: string): string | null => {
+  const channel = textChannelOf(code);
+  return channel?.prefix ?? channel?.prefixo ?? null;
+};
 
 /**
  * Waits for `voice.left` before switching rooms: `voice.sair()` only requests
@@ -783,11 +791,20 @@ bot.on("message.created", (message) => {
   console.log(`${message.author}: ${message.text ?? "(no text)"}`);
   const text = message.text?.trim() ?? "";
   const channel = message.room;
-  if (!channel || !text.startsWith("/")) return;
+  if (!channel || !text) return;
+  const prefix = prefixOf(channel);
+  // Legacy server that did not send the channel prefix: the SDK cannot strip
+  // `!`/`/`, so it never matches `!play`. Dispatch it here instead.
+  if (prefix === null) {
+    if (/^[!/]/.test(text))
+      dispatch(text, channel, message.id, message.authorVoice?.code ?? null);
+    return;
+  }
+  if (!text.startsWith("/")) return;
   // Channel with prefix `/`: `bot.command` already handled it. Here is the
   // channel **without** prefix, where the SDK sees the token `/play` and does
   // not match the command `play`.
-  if (prefixOf(channel) === "/") return;
+  if (prefix === "/") return;
   dispatch(text, channel, message.id, message.authorVoice?.code ?? null);
 });
 

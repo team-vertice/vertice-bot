@@ -1,105 +1,115 @@
-# Graph Report - vertice-bot  (2026-10-25)
+# Graph Report - vertice-bot  (2026-10-31)
 
 ## Corpus Check
-- cluster-only mode — file stats not available
+- 21 files · ~14,807 words
+- Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 148 nodes · 217 edges · 10 communities (7 shown, 3 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 2 edges (avg confidence: 0.85)
+- 206 nodes · 343 edges · 10 communities (9 shown, 1 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 8 edges (avg confidence: 0.81)
 - Token cost: 0 input · 0 output
 
-## Graph Freshness
-- Built from commit: `3e2d186f`
-- Run `git rev-parse HEAD` and compare to check if the graph is stale.
-- Run `graphify update .` after code changes (no API cost).
-
 ## Community Hubs (Navigation)
-- Community 0
-- Community 1
-- Community 2
-- Community 3
-- Community 4
-- Community 5
-- Community 6
-- Community 7
-- Community 9
+- Player Audio Engine
+- Radio Command Dispatch
+- Docs and Deployment
+- Package Manifest
+- TypeScript Config
+- i18n and YouTube Types
+- Voice Room Selection
+- YouTube Streaming Client
+- Command Parsing
+- Build Script
 
 ## God Nodes (most connected - your core abstractions)
-1. `Tocador` - 18 edges
+1. `Player` - 22 edges
 2. `compilerOptions` - 17 edges
-3. `YouTube` - 11 edges
-4. `Faixa` - 8 edges
-5. `procurarSalaComGente()` - 6 edges
-6. `acharSala()` - 6 edges
-7. `escolherSala()` - 6 edges
-8. `scripts` - 6 edges
-9. `comandoEm()` - 4 edges
-10. `resolverDestino()` - 4 edges
+3. `t()` - 16 edges
+4. `YouTube` - 11 edges
+5. `Rádio do Vértice (README)` - 9 edges
+6. `chooseRoom()` - 8 edges
+7. `Track` - 8 edges
+8. `findRoomWithPeople()` - 7 edges
+9. `resolve()` - 7 edges
+10. `candidateRooms()` - 7 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `OpcoesDoTocador` --references--> `Faixa`  [EXTRACTED]
-  src/tocador.ts → src/youtube.ts
-- `procurarSalaComGente()` --calls--> `acharSala()`  [EXTRACTED]
-  src/radio.ts → src/salas.ts
-- `resolverDestino()` --calls--> `escolherSala()`  [EXTRACTED]
-  src/radio.ts → src/salas.ts
-- `Tocador` --references--> `Faixa`  [EXTRACTED]
-  src/tocador.ts → src/youtube.ts
-- `despachar()` --calls--> `comandoEm()`  [EXTRACTED]
-  src/radio.ts → src/comandos.ts
+- `dispatch()` --calls--> `commandIn()`  [EXTRACTED]
+  src/radio.ts → src/commands.ts
+- `durationOf()` --calls--> `t()`  [EXTRACTED]
+  src/radio.ts → src/i18n.ts
+- `enterDestination()` --calls--> `t()`  [EXTRACTED]
+  src/radio.ts → src/i18n.ts
+- `player` --calls--> `t()`  [EXTRACTED]
+  src/radio.ts → src/i18n.ts
+- `refreshButtons()` --calls--> `t()`  [EXTRACTED]
+  src/radio.ts → src/i18n.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (10 total, 3 thin omitted)
+## Hyperedges (group relationships)
+- **End-to-End Audio Playback Flow** — readme_youtubei_js, readme_ranged_chunked_download, readme_ffmpeg, readme_player_ten_ms_clock, readme_werift_transport [EXTRACTED 1.00]
+- **Voice Room Targeting and Join Fallback Flow** — readme_voice_room_selection, readme_autorvoz, readme_command_set, readme_command_prefix_and_mention [EXTRACTED 1.00]
+- **Containerized Bot Deployment** — readme_docker_deployment, docker_compose_bot_service, docker_compose_host_docker_internal, readme_vendored_sdk_tarball, readme_env_file_reader [INFERRED 0.85]
 
-### Community 0 - "Community 0"
-Cohesion: 0.10
-Nodes (25): comandoEm(), ComandoLido, PedidoDePlay, semMencao(), separarPlay(), acoes, Acao, acoes (+17 more)
+## Communities (10 total, 1 thin omitted)
 
-### Community 1 - "Community 1"
+### Community 0 - "Player Audio Engine"
+Cohesion: 0.08
+Nodes (9): AudioSource, FrameData, Player, PlayerOptions, PlayerState, SILENCE, SourceWithData, TrackSource (+1 more)
+
+### Community 1 - "Radio Command Dispatch"
+Cohesion: 0.08
+Nodes (30): Action, actions, alreadyHandled, bot, BUTTON_ACTIONS, Context, Destination, dispatch() (+22 more)
+
+### Community 2 - "Docs and Deployment"
 Cohesion: 0.12
-Nodes (9): DadosDoQuadro, EstadoDoTocador, FonteComDados, FonteDeAudio, FonteDeFaixas, OpcoesDoTocador, SILENCIO, Tocador (+1 more)
+Nodes (21): compose service 'bot', host.docker.internal via extra_hosts host-gateway, Non-Commercial Software License 1.0, minimumReleaseAgeExclude for @openvertice/bot-sdk, Audio Pipeline (link/term → youtubei.js → CDN bytes → ffmpeg → PCM 48 kHz mono → werift), autorVoz (caller's voice room snapshot), Bot Card Buttons (pause/next/shuffle/repeat/stop/leave), Channel Prefix and @bot Mention Dispatch (+13 more)
 
-### Community 2 - "Community 2"
-Cohesion: 0.10
-Nodes (19): author, dependencies, @openvertice/bot-sdk, @roamhq/wrtc, youtubei.js, description, devDependencies, @types/node (+11 more)
+### Community 3 - "Package Manifest"
+Cohesion: 0.08
+Nodes (23): author, dependencies, @openvertice/bot-sdk, youtubei.js, description, devDependencies, @types/node, typescript (+15 more)
 
-### Community 3 - "Community 3"
+### Community 4 - "TypeScript Config"
 Cohesion: 0.10
 Nodes (19): compilerOptions, declaration, declarationMap, exactOptionalPropertyTypes, lib, module, moduleResolution, noUncheckedIndexedAccess (+11 more)
 
-### Community 4 - "Community 4"
-Cohesion: 0.13
-Nodes (5): youtubei.js, CLIENTE, extrair(), OpcoesDoYouTube, Resolvido
+### Community 5 - "i18n and YouTube Types"
+Cohesion: 0.15
+Nodes (11): youtubei.js, Dict, dicts, Lang, register(), en, es, pt (+3 more)
 
-### Community 5 - "Community 5"
-Cohesion: 0.36
-Nodes (8): acharSala(), Escolha, escolherSala(), listarSalas(), PedidoDeSala, SalaDeVoz, semAcento(), salas
+### Community 6 - "Voice Room Selection"
+Cohesion: 0.25
+Nodes (15): candidateRooms(), Choice, chooseRoom(), findRoom(), hasWildcard(), listRooms(), looksLikeRoomCode(), resolve() (+7 more)
 
-### Community 7 - "Community 7"
-Cohesion: 0.33
-Nodes (6): scripts, build, radio, start, test, typecheck
+### Community 7 - "YouTube Streaming Client"
+Cohesion: 0.31
+Nodes (4): t(), durationOf(), refusalNotice(), YouTube
+
+### Community 8 - "Command Parsing"
+Cohesion: 0.23
+Nodes (7): commandIn(), ParsedCommand, PlayRequest, splitPlay(), stripMention(), actions, extract()
 
 ## Knowledge Gaps
-- **3 isolated node(s):** `@roamhq/wrtc`, `@types/node`, `typescript`
-  These have ≤1 connection - possible missing edges. (Counts symbols only; 82 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **3 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **5 isolated node(s):** `@types/node`, `typescript`, `autorVoz (caller's voice room snapshot)`, `Channel Prefix and @bot Mention Dispatch`, `minimumReleaseAgeExclude for @openvertice/bot-sdk`
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 99 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@openvertice/bot-sdk` connect `Community 2` to `Community 0`?**
-  _High betweenness centrality (0.158) - this node is a cross-community bridge._
-- **What connects `@roamhq/wrtc`, `@types/node`, `typescript` to the rest of the system?**
-  _3 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Community 0` be split into smaller, more focused modules?**
-  _Cohesion score 0.0967741935483871 - nodes in this community are weakly interconnected._
-- **Why does `Tocador` connect `Community 1` to `Community 0`, `Community 4`?**
-  _High betweenness centrality (0.156) - this node is a cross-community bridge._
-- **Should `Community 1` be split into smaller, more focused modules?**
-  _Cohesion score 0.1164021164021164 - nodes in this community are weakly interconnected._
-- **Why does `YouTube` connect `Community 6` to `Community 0`, `Community 4`?**
-  _High betweenness centrality (0.096) - this node is a cross-community bridge._
-- **Should `Community 2` be split into smaller, more focused modules?**
-  _Cohesion score 0.1 - nodes in this community are weakly interconnected._
+- **Why does `Player` connect `Player Audio Engine` to `Radio Command Dispatch`?**
+  _High betweenness centrality (0.132) - this node is a cross-community bridge._
+- **What connects `@types/node`, `typescript`, `autorVoz (caller's voice room snapshot)` to the rest of the system?**
+  _5 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Player Audio Engine` be split into smaller, more focused modules?**
+  _Cohesion score 0.07948717948717948 - nodes in this community are weakly interconnected._
+- **Why does `@openvertice/bot-sdk` connect `Package Manifest` to `Radio Command Dispatch`?**
+  _High betweenness centrality (0.107) - this node is a cross-community bridge._
+- **Should `Radio Command Dispatch` be split into smaller, more focused modules?**
+  _Cohesion score 0.08253968253968254 - nodes in this community are weakly interconnected._
+- **Why does `YouTube` connect `YouTube Streaming Client` to `Radio Command Dispatch`, `i18n and YouTube Types`?**
+  _High betweenness centrality (0.044) - this node is a cross-community bridge._
+- **Should `Docs and Deployment` be split into smaller, more focused modules?**
+  _Cohesion score 0.12318840579710146 - nodes in this community are weakly interconnected._

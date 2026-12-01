@@ -204,6 +204,26 @@ describe("Player", () => {
     player.stop();
   });
 
+  it("onTrack fires when each track actually starts playing", async () => {
+    const source = fakeSource();
+    const youtube = fakeYouTube();
+    const started: string[] = [];
+    const player = new Player({
+      source,
+      youtube,
+      onTrack: (track) => started.push(track.id),
+    });
+
+    player.enqueue([track("a"), track("b")]);
+    await waitFor(() => started.length === 1);
+    assert.deepEqual(started, ["a"]);
+
+    youtube.opened[0]!.stream.end();
+    await waitFor(() => started.length === 2);
+    assert.deepEqual(started, ["a", "b"], "the next track is announced");
+    player.stop();
+  });
+
   it("a failed track warns and the queue keeps going", async () => {
     const source = fakeSource();
     const failures: string[] = [];

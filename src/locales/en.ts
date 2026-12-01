@@ -11,7 +11,8 @@ const en = {
   "could_not_connect": "could not connect: {error}",
 
   "notify.play_failed": 'could not play "{title}": {error}',
-  "notify.queue_empty": "queue is empty",
+  "notify.now_playing": "now playing: {title}{author} ({duration})",
+  "notify.queue_finished": "the queue ended",
 
   "play.empty": "send a link or name: !play https://youtu.be/… [room] | !play legion urbana",
   "play.link_error": "could not open that link: {error}",

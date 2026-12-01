@@ -43,7 +43,7 @@ const CLIENT = "VISIONOS" as const;
 /** Large playlist: the bot takes the first page and stops here. */
 const MAX_PLAYLIST = 50;
 /** Preferred video quality when the card asks for picture. */
-const VIDEO_QUALITY = "1080p";
+const VIDEO_QUALITY = "720p";
 /** The CDN returns 403 on open `Range`; in 1 MB blocks it delivers everything. */
 const DOWNLOAD_CHUNK = 1024 * 1024;
 

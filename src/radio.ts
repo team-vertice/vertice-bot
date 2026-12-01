@@ -49,9 +49,11 @@ import {
   Bot,
   Voice,
   createWeriftTransport,
+  type BotButton,
   type VoiceEntry,
 } from "@openvertice/bot-sdk";
 
+import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { commandIn, stripMention, splitPlay } from "./commands.ts";
@@ -135,21 +137,57 @@ interface Action {
 
 /** Player warnings arrive after the command: go to the last channel used. */
 let alertChannel: string | null = null;
+/**
+ * A `!play` reply already says the track is playing; suppress the first
+ * `onTrack` for that same track so the channel does not get it twice.
+ */
+let announcedTrack: string | null = null;
+/** Last track that started, so `!loop track` does not announce it again. */
+let lastTrack: string | null = null;
 const notify = (text: string): void => {
   const channel = alertChannel ?? bot.channels?.text[0]?.code;
   if (!channel) return;
   void bot.send(channel, text).catch(() => undefined);
 };
 
+/** Playback/room reset: the next track is a fresh start, not a repeat. */
+const resetTrackAnnouncements = (): void => {
+  lastTrack = null;
+  announcedTrack = null;
+};
+
 const player = new Player({
   source,
   youtube,
   log: (line) => console.log(`[player] ${line}`),
-  onFail: (track, error) =>
+  onTrack: (track) => {
+    const repeated = track.id === lastTrack;
+    lastTrack = track.id;
+    if (announcedTrack === track.id) {
+      announcedTrack = null;
+      return;
+    }
+    announcedTrack = null;
+    // `!loop track` replays the same id: it is not a change.
+    if (repeated) return;
+    notify(
+      t("notify.now_playing", {
+        title: track.title,
+        author: track.author ? ` - ${track.author}` : "",
+        duration: durationOf(track.duration),
+      }),
+    );
+  },
+  onFail: (track, error) => {
+    if (announcedTrack === track.id) announcedTrack = null;
     notify(
       t("notify.play_failed", { title: track.title, error: error.message }),
-    ),
-  onEmpty: () => notify(t("notify.queue_empty")),
+    );
+  },
+  onEmpty: () => {
+    resetTrackAnnouncements();
+    notify(t("notify.queue_finished"));
+  },
 });
 
 /**
@@ -168,9 +206,43 @@ const envNumber = (name: string, fallback: number): number => {
     : fallback;
 };
 
+/** Integer from the environment within [min, max], or the fallback. */
+const envInt = (
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number => {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  return Number.isFinite(value)
+    ? Math.min(max, Math.max(min, Math.floor(value)))
+    : fallback;
+};
+
+/** Boolean from the environment (`0`, `false`, `no`, `off` = false). */
+const envFlag = (name: string, fallback: boolean): boolean => {
+  const value = process.env[name]?.trim().toLowerCase();
+  if (!value) return fallback;
+  return !["0", "false", "no", "off"].includes(value);
+};
+
 /** Published size: the card presets change it at runtime. */
-let videoWidth = envNumber("VERTICE_VIDEO_WIDTH", 1920);
-let videoHeight = envNumber("VERTICE_VIDEO_HEIGHT", 1080);
+let videoWidth = envNumber("VERTICE_VIDEO_WIDTH", 1280);
+let videoHeight = envNumber("VERTICE_VIDEO_HEIGHT", 720);
+
+/** libvpx speed/quality: higher is lighter (0–16). */
+const videoCpuUsed = envInt("VERTICE_VIDEO_CPU_USED", 12, 0, 16);
+/** ffmpeg/libvpx threads: more than the VM's cores only adds contention. */
+const videoThreads = envInt(
+  "VERTICE_VIDEO_THREADS",
+  Math.max(1, Math.min(4, availableParallelism())),
+  1,
+  64,
+);
+/** Only run the encoder while there is a non-bot peer to watch it. */
+const videoOnlyWithViewers = envFlag("VERTICE_VIDEO_ONLY_WITH_VIEWERS", true);
 
 /** Picture sizes offered on the card (16:9, even dimensions). */
 const VIDEO_SIZES: Record<number, { width: number; height: number }> = {
@@ -232,7 +304,9 @@ const videoPump = (): VideoBroadcaster => {
       width: videoWidth,
       height: videoHeight,
       fps: envNumber("VERTICE_VIDEO_FPS", 30),
-      bitrate: envNumber("VERTICE_VIDEO_BITRATE", 5000),
+      bitrate: envNumber("VERTICE_VIDEO_BITRATE", 3000),
+      cpuUsed: videoCpuUsed,
+      threads: videoThreads,
       endImage: END_IMAGE,
       endTitle: END_TEXT?.title,
       endSubtitle: END_TEXT?.subtitle,
@@ -241,6 +315,16 @@ const videoPump = (): VideoBroadcaster => {
     });
   }
   return video;
+};
+
+/** Non-bot peers in the room: with none, nobody can see the picture. */
+const viewers = new Set<string>();
+
+/** Starts the pump only when someone can watch it (keeps the track published). */
+const syncVideoPump = (): void => {
+  if (!videoOn) return;
+  if (!videoOnlyWithViewers || viewers.size > 0) video?.start();
+  else video?.stop();
 };
 
 /** Goes on air with picture (`voice.publish` announces the presence too). */
@@ -252,8 +336,8 @@ const turnVideoOn = async (): Promise<void> => {
     pump.stop();
     throw error;
   }
-  pump.start();
   videoOn = true;
+  syncVideoPump();
 };
 
 /** Takes the picture off air, keeping the audio where it is. */
@@ -289,7 +373,7 @@ const textChannelOf = (code: string) =>
 /** Channel prefix, or `null` when the server did not send one. */
 const prefixOf = (code: string): string | null => {
   const channel = textChannelOf(code);
-  return channel?.prefix ?? channel?.prefixo ?? null;
+  return channel?.prefix ?? channel?.prefix ?? null;
 };
 
 /**
@@ -316,6 +400,7 @@ async function enterRoom(code: string): Promise<VoiceEntry | null> {
   if (voice.channel === code) return null;
   if (voice.channel) {
     player.stop();
+    resetTrackAnnouncements();
     voice.leave();
     await waitForLeave();
   }
@@ -332,7 +417,7 @@ const noAccess = new Set<string>();
 
 /** `true` when the error is a permission issue (and not network drop or timeout). */
 const isAccessDenied = (reason: string): boolean =>
-  /acesso|permiss|autoriz|proibid/i.test(reason);
+  /acesso|permiss|authoriz|proibid/i.test(reason);
 
 const markNoAccess = (code: string, error: unknown): void => {
   if (!isAccessDenied(messageOf(error))) return;
@@ -511,8 +596,13 @@ const actions: Record<string, Action> = {
       }
       // The room the bot actually entered, with the warning of a refusal along the way.
       const where = `${entry.code}${refusalNotice(entry.refused)}`;
+      const wasIdle = !player.current;
       const added = player.enqueue(resolved.tracks);
       const chosen = resolved.tracks[0];
+      // A single video/search reply already names the track that starts now;
+      // playlists only say how many were queued, so the first one is announced.
+      if (wasIdle && added > 0 && resolved.kind !== "playlist")
+        announcedTrack = chosen?.id ?? null;
       if (added === 0) {
         await reply(
           t("play.already", { title: chosen?.title ?? resolved.title }),
@@ -643,6 +733,7 @@ const actions: Record<string, Action> = {
     async execute({ reply }) {
       const had = Boolean(player.current || player.upcoming.length);
       player.stop();
+      resetTrackAnnouncements();
       await reply(had ? t("stop.ok") : t("stop.none"));
     },
   },
@@ -652,6 +743,7 @@ const actions: Record<string, Action> = {
     async execute({ reply }) {
       const wasIn = voice.channel;
       player.stop();
+      resetTrackAnnouncements();
       voice.leave();
       await reply(wasIn ? t("leave.left") : t("leave.not_in"));
     },
@@ -835,29 +927,29 @@ const refreshButtons = (): void => {
   const buttons = [
     {
       action: "radio.toggle",
-      Icone: paused ? ICONS.play : ICONS.pause,
+      icon: paused ? ICONS.play : ICONS.pause,
       actionText: paused ? t("btn.resume") : t("btn.pause"),
     },
-    { action: "radio.next", Icone: ICONS.next, actionText: t("btn.next") },
+    { action: "radio.next", icon: ICONS.next, actionText: t("btn.next") },
     {
       action: "radio.shuffle",
-      Icone: ICONS.shuffle,
+      icon: ICONS.shuffle,
       actionText: t("btn.shuffle"),
     },
     {
       action: "radio.loop",
-      Icone: ICONS.loop,
+      icon: ICONS.loop,
       actionText: t("btn.loop", { mode: player.loop }),
     },
 
     {
       action: "radio.video",
-      Icone: videoOn ? ICONS.videoOff : ICONS.video,
+      icon: videoOn ? ICONS.videoOff : ICONS.video,
       actionText: videoOn ? t("btn.video_off") : t("btn.video"),
     },
     {
       texto: `${t("video.quality")}: ${videoHeight}p \n [480p] [720p] [1080p]`,
-      Icone: ICONS.quality,
+      icon: ICONS.quality,
       actions: {
         "480p": { action: "radio.size.480", actionText: "480p" },
         "720p": { action: "radio.size.720", actionText: "720p" },
@@ -865,11 +957,11 @@ const refreshButtons = (): void => {
       },
     },
 
-    { action: "radio.stop", Icone: ICONS.stop, actionText: t("btn.stop") },
-    { action: "radio.leave", Icone: ICONS.leave, actionText: t("btn.leave") },
+    { action: "radio.stop", icon: ICONS.stop, actionText: t("btn.stop") },
+    { action: "radio.leave", icon: ICONS.leave, actionText: t("btn.leave") },
     // Text item: the card shows the current size; the click opens a popup with
     // the three presets. Keys become buttons on the popup.
-  ];
+  ] as BotButton[];
   bot.buttons(buttons);
   // Old servers only understand the Portuguese action field; the new ones
   // understand both. Sending the alias keeps the card working on either.
@@ -915,20 +1007,22 @@ for (const [name, action] of Object.entries(actions)) {
 }
 
 /**
- * Card button clicks. `sala` is the text channel of the card (when present);
+ * Card button clicks. `room` is the text channel of the card (when present);
  * the reply goes there, and the clicker's voice room is used as the hint for
  * the few actions that accept one.
  */
-bot.on("interaction.created", ({ action, sala, autor, autorVoz }) => {
-  const channel = sala ?? alertChannel;
+bot.on("interaction.created", ({ action, room, author, authorVoice }) => {
+  const channel = room ?? alertChannel;
+  // A button click is the latest interaction: announce the next track here too.
+  if (room) alertChannel = room;
   const context: Context = {
     reply: (answer) =>
       channel ? bot.send(channel, answer) : Promise.resolve(),
     channel: channel ?? "",
-    callerVoice: autorVoz?.code ?? null,
+    callerVoice: authorVoice?.code ?? null,
     rest: "",
   };
-  console.log(`${autor ?? "?"} clicked ${action}${sala ? ` in ${sala}` : ""}`);
+  console.log(`${author ?? "?"} clicked ${action}${room ? ` in ${room}` : ""}`);
   void (async () => {
     try {
       const size = /^radio\.size\.(\d+)$/.exec(action);
@@ -1037,8 +1131,25 @@ bot.on("mention", (message) => {
   );
 });
 
-bot.on("voice.peer.joined", ({ nome }) => console.log(`entered ${nome}`));
+// Who can watch the picture: peers already in the room on join, and the ones
+// that enter/leave later. Bots are ignored — they have no one to show it to.
+bot.on("voice.joined", (entry) => {
+  viewers.clear();
+  for (const peer of entry.peers) if (peer.bot !== true) viewers.add(peer.id);
+  syncVideoPump();
+});
+bot.on("voice.peer.joined", (peer) => {
+  console.log(`entered ${peer.name}`);
+  if (peer.bot !== true) viewers.add(peer.id);
+  syncVideoPump();
+});
+bot.on("voice.peer.left", ({ id }) => {
+  viewers.delete(id);
+  syncVideoPump();
+});
 bot.on("voice.left", () => {
+  viewers.clear();
+  resetTrackAnnouncements();
   void turnVideoOff().catch(() => undefined);
   player.stop();
   refreshButtons();
@@ -1056,7 +1167,7 @@ try {
   transport.close();
   process.exit(1);
 }
-console.log(t("connected", { user: bot.bot?.usuario ?? "" }));
+console.log(t("connected", { user: bot.bot?.username ?? "" }));
 // The panel lists the bot voice rooms, but the server authorizes entry:
 // if it refuses one, the error appears in `[voice]` and the bot falls to the
 // next hint. This log helps separate "not unlocked in the panel" from

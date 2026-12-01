@@ -9,13 +9,13 @@ importers:
   .:
     dependencies:
       '@openvertice/bot-sdk':
-        specifier: ^0.4.4
-        version: 0.4.4
+        specifier: latest
+        version: 1.0.0
       werift:
-        specifier: 0.25.2
-        version: 0.25.2
+        specifier: 0.29.1
+        version: 0.29.1
       youtubei.js:
-        specifier: ^18.3.0
+        specifier: ^18.x
         version: 18.3.0
     devDependencies:
       '@types/node':
@@ -49,8 +49,8 @@ packages:
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
 
-  '@openvertice/bot-sdk@0.4.4':
-    resolution: {integrity: sha512-eed3mz0FBWI8Wgd6CUCqc0iL2563qPDIiF/ZNb+8Fh12CGZEhRrBMvT0uPLKfxnR7Hd+i2dA4NQLe/MnecjE+A==}
+  '@openvertice/bot-sdk@1.0.0':
+    resolution: {integrity: sha512-GcTxE+b4YT43+hbEMuI0aKLRYQ1tZ+jUW/5jsZ6P/3bv17Ke5XtAfFTzilCkkrvfl5UHxSLXJW87TTHNj2mAOQ==}
     engines: {node: '>=22'}
 
   '@peculiar/asn1-cms@2.11.1':
@@ -316,6 +316,10 @@ packages:
     resolution: {integrity: sha512-FIUkE/yKtB+on6lCCvFad0rG8VHLwQN4gtshlhvjXwQQ7qpwxlqZd9F/jccafFzzfDuY80CE2mCBYXftP2PB3A==}
     engines: {node: '>=22'}
 
+  werift@0.29.1:
+    resolution: {integrity: sha512-tHzoMi5ycTLxivmUsFNknxhcyubBHekB1FEIFeB+nNzPE9fgYTNIXAKQpgStbzS7MjWd8CEpJdZZCPLj4aC/Yg==}
+    engines: {node: '>=22'}
+
   youtubei.js@18.3.0:
     resolution: {integrity: sha512-6Cwn/U8a+OjpZp5XgqOjwy7Lk0RrGavm3I5zO7qZWO+fes20vhWMZnlUs0h/97SwjS0AsxAZrZ5bJ85XBJVWTw==}
 
@@ -338,7 +342,7 @@ snapshots:
 
   '@noble/hashes@1.8.0': {}
 
-  '@openvertice/bot-sdk@0.4.4':
+  '@openvertice/bot-sdk@1.0.0':
     dependencies:
       '@stacksjs/ts-webp': 0.1.7
       opusscript: 0.1.1
@@ -610,6 +614,12 @@ snapshots:
       tweetnacl: 1.0.3
     transitivePeerDependencies:
       - supports-color
+
+  werift@0.29.1:
+    dependencies:
+      buffer: 6.0.3
+      mediabunny: 1.62.1
+      multicast-dns: 7.2.5
 
   youtubei.js@18.3.0:
     dependencies:

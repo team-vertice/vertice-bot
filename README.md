@@ -151,7 +151,7 @@ applies again.
 
 The `Build and publish image` workflow (`.github/workflows/docker-image.yml`)
 builds `linux/amd64` and `linux/arm64` and pushes them to
-`ghcr.io/vortex-sa/vertice-bot`. It runs on pushes to `main` and `feature/**`,
+`ghcr.io/team-vertice/vertice-bot`. It runs on pushes to `main` and `feature/**`,
 on `v*` tags, and by manual dispatch, using the workflow `GITHUB_TOKEN` — no
 extra secret is needed. Tags: `latest` (default branch), the branch name,
 `1.2.3`/`1.2` (from `v1.2.3`), and `sha-<commit>`.
@@ -161,8 +161,8 @@ The package is private by default. On the server, log in with a token that has
 
 ```bash
 echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
-docker pull ghcr.io/vortex-sa/vertice-bot:latest
-docker tag ghcr.io/vortex-sa/vertice-bot:latest vertice-bot:latest
+docker pull ghcr.io/team-vertice/vertice-bot:latest
+docker tag ghcr.io/team-vertice/vertice-bot:latest vertice-bot:latest
 docker compose -f docker-compose.oci.yml up -d --no-build
 ```
 

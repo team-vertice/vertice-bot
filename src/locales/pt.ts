@@ -11,7 +11,8 @@ const pt = {
   "could_not_connect": "nao foi possivel conectar: {error}",
 
   "notify.play_failed": 'nao foi possivel tocar "{title}": {error}',
-  "notify.queue_empty": "fila vazia",
+  "notify.now_playing": "tocando agora: {title}{author} ({duration})",
+  "notify.queue_finished": "a fila terminou",
 
   "play.empty": "envie um link ou nome: !play https://youtu.be/… [sala] | !play legião urbana",
   "play.link_error": "nao foi possivel abrir esse link: {error}",

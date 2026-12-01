@@ -65,8 +65,12 @@ export interface VideoOptions {
   height?: number;
   /** Frames per second. Defaults to 30. */
   fps?: number;
-  /** Target bitrate in kbit/s. Defaults to 5000. */
+  /** Target bitrate in kbit/s. Defaults to 3000. */
   bitrate?: number;
+  /** libvpx speed/quality trade-off (0–16; higher is lighter). Defaults to 12. */
+  cpuUsed?: number;
+  /** ffmpeg/libvpx threads. Defaults to 4. */
+  threads?: number;
   /**
    * Image shown when the queue ends (while the video is on). It is encoded to
    * a single VP8 keyframe; a custom file can replace the bundled card.
@@ -154,6 +158,8 @@ export class VideoBroadcaster {
   #height: number;
   readonly #fps: number;
   readonly #bitrate: number;
+  readonly #cpuUsed: number;
+  readonly #threads: number;
 
   readonly #source = new Vp8VideoSource();
   #track: unknown = null;
@@ -186,16 +192,19 @@ export class VideoBroadcaster {
   #endFailed = false;
 
   /**
-   * @param options Stream opener, player state, size, rate and bitrate.
-   * @throws {Error} When the size, fps or bitrate is not positive.
+   * @param options Stream opener, player state, size, rate, bitrate and encoder tuning.
+   * @throws {Error} When the size, fps, bitrate or thread count is not positive,
+   *   or when `cpuUsed` is outside 0–16.
    */
   constructor({
     open,
     state,
-    width = 1920,
-    height = 1080,
+    width = 1280,
+    height = 720,
     fps = 30,
-    bitrate = 5000,
+    bitrate = 3000,
+    cpuUsed = 12,
+    threads = 4,
     endImage,
     endTitle,
     endSubtitle,
@@ -204,11 +213,16 @@ export class VideoBroadcaster {
   }: VideoOptions) {
     if (width <= 0 || height <= 0 || fps <= 0 || bitrate <= 0)
       throw new Error("Video width, height, fps and bitrate must be positive.");
+    if (cpuUsed < 0 || cpuUsed > 16)
+      throw new Error("Video cpuUsed must be between 0 and 16.");
+    if (threads <= 0) throw new Error("Video threads must be positive.");
     // I420 needs even dimensions.
     this.#width = width % 2 === 0 ? width : width + 1;
     this.#height = height % 2 === 0 ? height : height + 1;
     this.#fps = fps;
     this.#bitrate = bitrate;
+    this.#cpuUsed = cpuUsed;
+    this.#threads = threads;
     this.#open = open;
     this.#state = state;
     this.#endImage = endImage ?? null;
@@ -276,6 +290,9 @@ export class VideoBroadcaster {
     }
     this.#kill();
     this.#id = null;
+    // A later start (or a new viewer) must see the end card immediately.
+    this.#endShown = false;
+    this.#endAt = 0;
   }
 
   /** Follows track changes, pause and (large) drift. */
@@ -408,18 +425,18 @@ export class VideoBroadcaster {
         proxy.url,
         "-an",
         "-vf",
-        `scale=${this.#width}:${this.#height}:force_original_aspect_ratio=decrease,` +
+        `scale=${this.#width}:${this.#height}:force_original_aspect_ratio=decrease:flags=fast_bilinear,` +
           `pad=${this.#width}:${this.#height}:(ow-iw)/2:(oh-ih)/2`,
         "-c:v",
         "libvpx",
         "-deadline",
         "realtime",
         "-cpu-used",
-        "8",
+        String(this.#cpuUsed),
         "-row-mt",
         "1",
         "-threads",
-        "4",
+        String(this.#threads),
         "-b:v",
         `${this.#bitrate}k`,
         "-maxrate",
@@ -433,6 +450,8 @@ export class VideoBroadcaster {
         "-auto-alt-ref",
         "0",
         "-lag-in-frames",
+        "0",
+        "-rc_lookahead",
         "0",
         "-error-resilient",
         "1",
@@ -449,7 +468,8 @@ export class VideoBroadcaster {
     this.#child = child;
     this.#log(
       `decoding ${id} from ${this.#from.toFixed(1)}s at ` +
-        `${this.#width}x${this.#height}@${this.#fps} (${this.#bitrate} kbit/s)`,
+        `${this.#width}x${this.#height}@${this.#fps} ` +
+        `(${this.#bitrate} kbit/s, cpu-used ${this.#cpuUsed}, ${this.#threads} thread(s))`,
     );
 
     let errorOutput = "";

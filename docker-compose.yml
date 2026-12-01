@@ -58,3 +58,12 @@ services:
     #
     # Com `network_mode: host` não há `extra_hosts` e o `VERTICE_URL` do `.env`
     # (`http://localhost:8080`) volta a valer.
+
+  # PO token provider (yt-dlp). Fica só na rede do compose: `expose` não
+  # publica a porta no host. O bot ainda não consome este serviço.
+  bgutil-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:2.0.2
+    container_name: bgutil-provider
+    restart: unless-stopped
+    expose:
+      - "4416"

@@ -42,6 +42,8 @@ const SAMPLE_RATE = 48_000;
 const CLIENT = "VISIONOS" as const;
 /** Large playlist: the bot takes the first page and stops here. */
 const MAX_PLAYLIST = 50;
+/** Preferred video quality when the card asks for picture. */
+const VIDEO_QUALITY = "720p";
 /** The CDN returns 403 on open `Range`; in 1 MB blocks it delivers everything. */
 const DOWNLOAD_CHUNK = 1024 * 1024;
 
@@ -61,7 +63,9 @@ export function extract(link: string): { video?: string; playlist?: string } {
   const withList = (video: string): { video: string; playlist?: string } =>
     list ? { video, playlist: list } : { video };
   if (url) {
-    const fromRoute = /^\/(?:shorts|live|embed)\/([\w-]{11})/.exec(url.pathname)?.[1];
+    const fromRoute = /^\/(?:shorts|live|embed)\/([\w-]{11})/.exec(
+      url.pathname,
+    )?.[1];
     if (fromRoute) return withList(fromRoute);
     const fromParam = url.searchParams.get("v");
     if (fromParam) return withList(fromParam);
@@ -108,17 +112,29 @@ export class YouTube {
     // the whole playlist is used when the link has no video.
     if (video) {
       if (request.startsWith("http"))
-        return { kind: "video", title: video, tracks: [await this.#thisVideo(video)] };
+        return {
+          kind: "video",
+          title: video,
+          tracks: [await this.#thisVideo(video)],
+        };
       // An 11-character term looks like a video id: if it does not open, it is
       // a search term.
       try {
-        return { kind: "video", title: video, tracks: [await this.#thisVideo(video)] };
+        return {
+          kind: "video",
+          title: video,
+          tracks: [await this.#thisVideo(video)],
+        };
       } catch {
         /* follows to the search */
       }
     }
     if (playlist) return this.#playlist(playlist);
-    return { kind: "search", title: request, tracks: await this.#thisSearch(request) };
+    return {
+      kind: "search",
+      title: request,
+      tracks: await this.#thisSearch(request),
+    };
   }
 
   async #playlist(playlist: string): Promise<Resolved> {
@@ -145,7 +161,8 @@ export class YouTube {
    */
   #playlistTrack(item: unknown): Track | null {
     if (item instanceof YTNodes.LockupView) {
-      if (item.content_type !== "VIDEO" && item.content_type !== "SHORT") return null;
+      if (item.content_type !== "VIDEO" && item.content_type !== "SHORT")
+        return null;
       const id = item.content_id;
       if (!id) return null;
       const author =
@@ -256,7 +273,11 @@ export class YouTube {
     });
     ffmpeg.on("close", (code) => {
       if (!stopped && code !== 0 && code !== null)
-        onFail?.(new Error(errorOutput.trim() || t("youtube.ffmpeg_error", { code: code })));
+        onFail?.(
+          new Error(
+            errorOutput.trim() || t("youtube.ffmpeg_error", { code: code }),
+          ),
+        );
     });
 
     const stop = () => {
@@ -275,6 +296,37 @@ export class YouTube {
     return { pcm: ffmpeg.stdout, stop };
   }
 
+  /**
+   * Resolves one track's video stream (video-only DASH format).
+   *
+   * `video.ts` runs this through a local `Range` proxy and lets `ffmpeg` seek
+   * and encode VP8; returning the URL keeps the download out of this class.
+   * `quality` should match the published picture (`1080p`, `720p`…).
+   */
+  async openVideo(
+    id: string,
+    quality: string = VIDEO_QUALITY,
+  ): Promise<{ url: string }> {
+    const yt = await this.#yt();
+    let format;
+    try {
+      format = await yt.getStreamingData(id, {
+        type: "video",
+        quality,
+        client: CLIENT,
+      });
+    } catch {
+      // Not every video offers the preferred quality; let YouTube pick.
+      format = await yt.getStreamingData(id, {
+        type: "video",
+        client: CLIENT,
+      });
+    }
+    const url = format.url;
+    if (!url) throw new Error(t("youtube.video_unavailable"));
+    return { url };
+  }
+
   /** Audio in 1 MB chunks: open `Range` makes the CDN refuse. */
   async *#chunks(
     url: string,
@@ -287,7 +339,9 @@ export class YouTube {
         total > 0
           ? Math.min(start + DOWNLOAD_CHUNK, total) - 1
           : start + DOWNLOAD_CHUNK - 1;
-      const response = await fetch(url, { headers: { range: `bytes=${start}-${end}` } });
+      const response = await fetch(url, {
+        headers: { range: `bytes=${start}-${end}` },
+      });
       if (!response.ok || !response.body)
         throw new Error(`YouTube refused audio (HTTP ${response.status})`);
       let received = 0;

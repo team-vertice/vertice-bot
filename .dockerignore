@@ -2,6 +2,11 @@
 node_modules
 dist
 
+# Artefatos de build e análise: não entram no contexto.
+*.tar
+graphify-out
+.agents
+
 # Segredos e configuração de máquina: entram por `env_file` no compose.
 .env
 .env.*

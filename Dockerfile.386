@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1
+# Build i386 (ZenFone 5): Alpine edge + Node 24 (roda .ts direto) + ffmpeg.
+#
+# Duas camadas de proposito: o storage driver do ZenFone e o vfs, que guarda
+# uma copia completa do rootfs por camada. Muitos RUN/COPY estouram o disco.
+FROM alpine:edge
+
+WORKDIR /app
+COPY . .
+
+RUN apk add --no-cache nodejs npm ffmpeg \
+ && npm install --global pnpm@11.24.0 \
+ && pnpm install --frozen-lockfile --prod \
+ && adduser -D -u 1000 node
+
+ENV NODE_ENV=production
+USER node
+
+CMD ["node", "./src/radio.ts"]

@@ -23,10 +23,8 @@ WORKDIR /app
 
 # O `pnpm-workspace.yaml` entra porque é dele que saem as exclusões de política
 # de release do `@openvertice/bot-sdk`; sem ele o `--frozen-lockfile` reclama.
-# O `vendor/` traz o tarball do SDK local: o contexto do Docker não alcança
-# `../vertice-bot-sdk`, então o pacote é instalado a partir do repositório.
+# O SDK vem do registry (o lockfile fixa a versão), então não há cópia local.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY vendor ./vendor
 
 # `--prod`: o TypeScript é devDependency e não é usado em runtime (o Node roda
 # os `.ts` sozinho). O store em cache deixa reconstruções sem baixar tudo.
@@ -39,7 +37,7 @@ FROM node:${NODE_VERSION} AS runtime
 # O `ffmpeg` decodifica o áudio do YouTube em PCM 48 kHz mono. Sem ele o bot
 # entra na sala e não sai som nenhum (`spawn ffmpeg ENOENT` no log).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg \
+ && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -49,6 +47,7 @@ ENV NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
+COPY assets ./assets
 
 # O `.env` não entra na imagem: o compose passa as variáveis (env_file). O
 # `env.ts` só lê o arquivo se ele existir, então aqui não há o que carregar.

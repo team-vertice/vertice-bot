@@ -11,7 +11,8 @@ const es = {
   "could_not_connect": "no se pudo conectar: {error}",
 
   "notify.play_failed": 'no se pudo reproducir "{title}": {error}',
-  "notify.queue_empty": "cola vacia",
+  "notify.now_playing": "reproduciendo ahora: {title}{author} ({duration})",
+  "notify.queue_finished": "la cola terminó",
 
   "play.empty": "envia un link o nombre: !play https://youtu.be/… [sala] | !play legion urbana",
   "play.link_error": "no se pudo abrir ese link: {error}",
@@ -55,6 +56,17 @@ const es = {
   "preview.next": "siguiente: {title}{author} ({duration})",
   "preview.none": "sin siguiente pista (loop track?)",
 
+  "video.on": "video activado — mostrando la pista actual",
+  "video.off": "video desactivado",
+  "video.waiting": "video activado — la imagen empieza cuando suene una pista",
+  "video.no_room": "entra a una sala de voz primero: !enter [sala]",
+  "video.failed": "no pude activar el video: {error}",
+  "video.quality": "Calidad del video",
+  "video.quality_ok": "calidad del video: {height}p",
+  "video.quality_usage": "elige el tamano: !video 480 | 720 | 1080",
+  "video.ended": "Transmisión finalizada",
+  "video.ended_subtitle": "La cola terminó",
+
   "rooms.all_rooms": "todas las salas",
   "rooms.none": "ninguna",
   "rooms.no_unlocked":
@@ -75,6 +87,7 @@ const es = {
   "youtube.no_results": "sin resultados",
   "youtube.playlist_empty": "esa playlist no tiene videos que el bot pueda tocar",
   "youtube.ffmpeg_error": "ffmpeg salio con codigo {code}",
+  "youtube.video_unavailable": "YouTube no libero el video de esta pista",
   "duration.live": "en vivo",
   "status.playing": "reproduciendo",
   "status.queued": "en cola",
@@ -93,6 +106,7 @@ const es = {
   "desc.shuffle": "mezcla la cola",
   "desc.loop": "define el modo de repeticion: off, track o queue",
   "desc.preview": "muestra la siguiente pista a reproducir",
+  "desc.video": "activa o desactiva el video de YouTube, o elige 480/720/1080",
   "desc.help": "lista los comandos disponibles",
 
   "btn.pause": "Pausar",
@@ -102,6 +116,8 @@ const es = {
   "btn.loop": "Repetir: {mode}",
   "btn.stop": "Detener",
   "btn.leave": "Salir",
+  "btn.video": "Video",
+  "btn.video_off": "Sin video",
   "interaction.failed": "no pude ejecutar ese boton: {error}",
 };
 

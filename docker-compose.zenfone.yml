@@ -1,0 +1,39 @@
+# Stack para o ZenFone 5 (i386) — imagem vertice-bot:latest construída no próprio aparelho.
+#
+# Diferenças em relação ao docker-compose.yml do projeto:
+#  - network_mode: host  (a bridge do kernel 3.10 não funciona com o Docker atual)
+#  - sem extra_hosts / host.docker.internal (com host network o localhost é o host)
+#  - env por variáveis do stack (o .env não vai para a imagem)
+#
+# No Portainer do ZenFone: Stacks -> Add stack -> cole este conteúdo
+# e defina as variáveis VERTICE_BOT_TOKEN e VERTICE_URL no painel "Environment variables".
+
+services:
+  bot:
+    image: vertice-bot:latest
+    container_name: vertice-bot
+
+    # O bot é cliente (não abre porta). Com host network ele alcança o servidor
+    # Vértice pelo IP real da rede e o WebRTC acha candidatos locais.
+    network_mode: host
+
+    # O kernel Android deste aparelho tem SELinux ativo e mapeia uid 1000
+    # (usuario `node` da imagem) para um dominio sem permissao de socket:
+    # socket(AF_INET) retorna EACCES. Rodar como root evita o problema.
+    user: "0"
+
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 15s
+
+    environment:
+      VERTICE_BOT_TOKEN: ${VERTICE_BOT_TOKEN}
+      # IP do servidor Vértice na rede local (ajuste se necessário).
+      VERTICE_URL: ${VERTICE_URL:-http://192.168.31.2:8081}
+      NODE_ENV: production
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

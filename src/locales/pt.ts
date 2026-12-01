@@ -11,7 +11,8 @@ const pt = {
   "could_not_connect": "nao foi possivel conectar: {error}",
 
   "notify.play_failed": 'nao foi possivel tocar "{title}": {error}',
-  "notify.queue_empty": "fila vazia",
+  "notify.now_playing": "tocando agora: {title}{author} ({duration})",
+  "notify.queue_finished": "a fila terminou",
 
   "play.empty": "envie um link ou nome: !play https://youtu.be/… [sala] | !play legião urbana",
   "play.link_error": "nao foi possivel abrir esse link: {error}",
@@ -55,6 +56,17 @@ const pt = {
   "preview.next": "proxima: {title}{author} ({duration})",
   "preview.none": "sem proxima faixa (loop track?)",
 
+  "video.on": "video ligado — mostrando a faixa atual",
+  "video.off": "video desligado",
+  "video.waiting": "video ligado — a imagem comeca quando uma faixa tocar",
+  "video.no_room": "entre em uma sala de voz primeiro: !enter [sala]",
+  "video.failed": "nao consegui ligar o video: {error}",
+  "video.quality": "Qualidade do video",
+  "video.quality_ok": "qualidade do video: {height}p",
+  "video.quality_usage": "escolha o tamanho: !video 480 | 720 | 1080",
+  "video.ended": "Transmissão finalizada",
+  "video.ended_subtitle": "A fila terminou",
+
   "rooms.all_rooms": "todas as salas",
   "rooms.none": "nenhuma",
   "rooms.no_unlocked":
@@ -75,6 +87,7 @@ const pt = {
   "youtube.no_results": "nenhum resultado",
   "youtube.playlist_empty": "essa playlist nao tem videos que o bot consiga tocar",
   "youtube.ffmpeg_error": "ffmpeg saiu com codigo {code}",
+  "youtube.video_unavailable": "o YouTube nao liberou o video desta faixa",
   "duration.live": "ao vivo",
   "status.playing": "tocando",
   "status.queued": "na fila",
@@ -93,6 +106,7 @@ const pt = {
   "desc.shuffle": "embaralha a fila",
   "desc.loop": "define o modo de repeticao: off, track ou queue",
   "desc.preview": "mostra a proxima faixa a tocar",
+  "desc.video": "liga ou desliga o video do YouTube, ou escolhe 480/720/1080",
   "desc.help": "lista os comandos disponiveis",
 
   "btn.pause": "Pausar",
@@ -102,6 +116,8 @@ const pt = {
   "btn.loop": "Repetir: {mode}",
   "btn.stop": "Parar",
   "btn.leave": "Sair",
+  "btn.video": "Video",
+  "btn.video_off": "Sem video",
   "interaction.failed": "nao consegui executar esse botao: {error}",
 };
 

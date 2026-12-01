@@ -1,0 +1,38 @@
+# Oracle Cloud (OCI) — production compose.
+#
+#   cp .env.example .env      # and fill VERTICE_BOT_TOKEN / VERTICE_URL
+#   docker compose -f docker-compose.oci.yml up -d --build
+#   docker compose -f docker-compose.oci.yml logs -f bot
+#
+# Host networking is required for WebRTC: the bot is one more peer in the mesh,
+# and the UDP candidates it publishes must be reachable from the other peers.
+# With host networking, VERTICE_URL from `.env` is used as-is — point it at the
+# Vértice server (127.0.0.1 only when the server runs on this same VM).
+name: vertice-bot-oci
+
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: vertice-bot:latest
+    container_name: vertice-bot
+
+    # No port mapping: the bot is a client and a WebRTC peer, not an HTTP
+    # server. Host networking keeps the ICE candidates directly on the VM.
+    network_mode: host
+
+    env_file:
+      - .env
+
+    # Real PID 1 in front of Node, so ffmpeg children are reaped.
+    init: true
+    # The bot handles SIGTERM (leaves voice, closes the gateway).
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

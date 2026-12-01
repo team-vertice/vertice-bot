@@ -51,6 +51,8 @@ export interface PlayerOptions {
   source: AudioSource;
   youtube: TrackSource;
   log?: (line: string) => void;
+  /** A track actually started playing (after its stream opened). */
+  onTrack?: (track: Track) => void;
   /** A track failed (private, removed, no audio…): the queue keeps going. */
   onFail?: (track: Track, error: Error) => void;
   /** The queue ran out. */
@@ -61,6 +63,7 @@ export class Player {
   readonly #source: SourceWithData;
   readonly #youtube: TrackSource;
   readonly #log: (line: string) => void;
+  readonly #onTrack: (track: Track) => void;
   readonly #onFail: (track: Track, error: Error) => void;
   readonly #onEmpty: () => void;
 
@@ -88,12 +91,14 @@ export class Player {
     source,
     youtube,
     log,
+    onTrack,
     onFail,
     onEmpty,
   }: PlayerOptions) {
     this.#source = source as AudioSource & SourceWithData;
     this.#youtube = youtube;
     this.#log = log ?? (() => {});
+    this.#onTrack = onTrack ?? (() => {});
     this.#onFail = onFail ?? (() => {});
     this.#onEmpty = onEmpty ?? (() => {});
   }
@@ -278,6 +283,16 @@ export class Player {
       this.#onFail(track, error as Error);
       this.#current = null;
       void this.#next();
+      return;
+    }
+    try {
+      this.#onTrack(track);
+    } catch (error) {
+      this.#log(
+        `track announcement failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
   }
 

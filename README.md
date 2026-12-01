@@ -74,20 +74,28 @@ VERTICE_BOT_TOKEN=vtb_…            # panel → Bots tab (shown once)
 VERTICE_URL=http://localhost:8080  # default when missing
 # VERTICE_CHANNEL=PATIO            # optional: default room (VERTICE_CANAL is also accepted)
 # VERTICE_LANG=pt                  # optional: pt, en (default) or es
-# VERTICE_VIDEO_WIDTH=1920         # optional: published picture (default 1920x1080 @ 30 fps)
-# VERTICE_VIDEO_HEIGHT=1080
+# VERTICE_VIDEO_WIDTH=1280         # optional: published picture (default 1280x720 @ 30 fps)
+# VERTICE_VIDEO_HEIGHT=720
 # VERTICE_VIDEO_FPS=30
-# VERTICE_VIDEO_BITRATE=5000       # optional: VP8 target bitrate, kbit/s
+# VERTICE_VIDEO_BITRATE=3000       # optional: VP8 target bitrate, kbit/s
+# VERTICE_VIDEO_CPU_USED=12        # optional: libvpx speed 0-16 (higher = lighter)
+# VERTICE_VIDEO_THREADS=2          # optional: ffmpeg/libvpx threads (default: up to 4)
+# VERTICE_VIDEO_ONLY_WITH_VIEWERS=1 # optional: encode only while a non-bot peer is in the room
 ```
 
-If the host is CPU-bound, 720p at 30 fps is much lighter:
+For a sharper picture, 1080p at 30 fps costs about twice the CPU and ~5 Mbit/s:
 
 ```ini
-VERTICE_VIDEO_WIDTH=1280
-VERTICE_VIDEO_HEIGHT=720
+VERTICE_VIDEO_WIDTH=1920
+VERTICE_VIDEO_HEIGHT=1080
 VERTICE_VIDEO_FPS=30
-VERTICE_VIDEO_BITRATE=3500
+VERTICE_VIDEO_BITRATE=5000
 ```
+
+On a 2 OCPU VM, 720p is the safe default; `!video 480` (or 854×480 at 24 fps,
+~1 Mbit/s) is lighter still. The encoder only runs while there is at least one
+non-bot peer in the room (`VERTICE_VIDEO_ONLY_WITH_VIEWERS`, on by default), so
+an empty room costs no CPU.
 
 Optional end card (shown when the queue ends):
 
@@ -139,6 +147,43 @@ to the host machine without a reachable STUN/TURN), switch the service to
 `network_mode: host` — then the `.env` `VERTICE_URL` (`http://localhost:8080`)
 applies again.
 
+### Published image (GHCR)
+
+The `Build and publish image` workflow (`.github/workflows/docker-image.yml`)
+builds `linux/amd64` and `linux/arm64` and pushes them to
+`ghcr.io/vortex-sa/vertice-bot`. It runs on pushes to `main` and `feature/**`,
+on `v*` tags, and by manual dispatch, using the workflow `GITHUB_TOKEN` — no
+extra secret is needed. Tags: `latest` (default branch), the branch name,
+`1.2.3`/`1.2` (from `v1.2.3`), and `sha-<commit>`.
+
+The package is private by default. On the server, log in with a token that has
+`read:packages` and pull the image:
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+docker pull ghcr.io/vortex-sa/vertice-bot:latest
+docker tag ghcr.io/vortex-sa/vertice-bot:latest vertice-bot:latest
+docker compose -f docker-compose.oci.yml up -d --no-build
+```
+
+Use `:1.2.3` (or a `sha-…` tag) to pin a version. `build.sh` still works for an
+offline `.tar` import into Portainer.
+
+## Deploy on Oracle Cloud (OCI)
+
+For a production VM, use `docker-compose.oci.yml` with **host networking** — the
+bot is a WebRTC peer, so UDP must reach the VM directly. The step-by-step is in
+[`deploy/oci/README.md`](deploy/oci/README.md): VM shape, Docker install, OCI
+Security List and `iptables`, update/autostart, and the **STUN/TURN**
+requirement (on OCI the VM only sees its private IP, so the Vértice server must
+hand the bot a public STUN/TURN).
+
+```bash
+cp .env.example .env        # VERTICE_BOT_TOKEN + VERTICE_URL
+docker compose -f docker-compose.oci.yml up -d --build
+docker compose -f docker-compose.oci.yml logs -f bot
+```
+
 ## Commands
 
 | Command | What it does |
@@ -159,6 +204,10 @@ applies again.
 | `!leave` | leaves voice and clears the queue |
 | `!help` | lists the available commands |
 
+Out-of-band notices go to the text channel of the last command (or card click):
+`now playing: …` when a track starts, `could not play …` when a track fails,
+and `the queue ended` when the last track finishes.
+
 ### Bot card buttons
 
 On the voice stage, the bot card shows seven buttons that run the same actions as
@@ -178,7 +227,7 @@ The pause/resume, video and repeat labels update on the fly
 (`bot.buttons([...])`) without reconnecting. Clicks arrive in
 `interaction.created` and are answered in the card's text channel.
 
-The card also carries a **text item** — e.g. *Video quality: 1080p* — whose
+The card also carries a **text item** — e.g. *Video quality: 720p* — whose
 popup has the **480p**, **720p** and **1080p** buttons. Picking a size while the
 video is on re-seeks the encoder at the current second, so the picture does not
 restart from zero; the text updates to the chosen size.
@@ -189,11 +238,15 @@ video of the current track. The picture follows the player clock: turning it on
 in the middle of a song starts at that second, pause freezes it, and the next
 track restarts it from zero. `ffmpeg` seeks through a loopback `Range` proxy,
 encodes VP8 in real time with `libvpx` and the frames go straight into the
-werift track, so 1080p at 30 fps is viable. Size, rate and bitrate come from
-`VERTICE_VIDEO_WIDTH`, `VERTICE_VIDEO_HEIGHT`, `VERTICE_VIDEO_FPS` and
-`VERTICE_VIDEO_BITRATE` (default 1920×1080 at 30 fps, 5000 kbit/s); the
-480p/720p/1080p presets on the card (or `!video 1080`) override the size at
-runtime. When the queue ends, the picture switches to the **broadcast ended**
+werift track, so 720p at 30 fps is light and 1080p is viable on a bigger host.
+Size, rate and bitrate come from `VERTICE_VIDEO_WIDTH`, `VERTICE_VIDEO_HEIGHT`,
+`VERTICE_VIDEO_FPS` and `VERTICE_VIDEO_BITRATE` (default 1280×720 at 30 fps,
+3000 kbit/s); the 480p/720p/1080p presets on the card (or `!video 1080`)
+override the size at runtime. Encoder tuning comes from
+`VERTICE_VIDEO_CPU_USED` (libvpx 0–16, higher = lighter) and
+`VERTICE_VIDEO_THREADS`. The encoder only runs while there is a non-bot peer in
+the room; set `VERTICE_VIDEO_ONLY_WITH_VIEWERS=0` to encode even when alone.
+When the queue ends, the picture switches to the **broadcast ended**
 card (`assets/stream-ended.<lang>.png`, in the bot language) and re-sends it
 every few seconds so late joiners see it. To use your own image, point
 `VERTICE_VIDEO_END_IMAGE` at a local PNG/JPG. To replace only the text, set
@@ -281,14 +334,15 @@ link/term  →  youtubei.js  →  CDN bytes  →  ffmpeg  →  PCM 48 kHz mono  
 ## Tests
 
 ```bash
-npm test          # node --test on the four *.test.ts (fake sources and YouTube, no network)
+npm test          # node --test on the five *.test.ts (fake sources and YouTube, no network)
 npm run typecheck # tsc --noEmit
 npm run build     # generates dist/ (JS + .d.ts)
 ```
 
 The tests cover command parsing (`commands.test.ts`), room selection
-(`rooms.test.ts`), the player with a fake source (`player.test.ts`), and link
-parsing (`youtube.test.ts`). None of them opens a socket or calls YouTube.
+(`rooms.test.ts`), the player with a fake source (`player.test.ts`), video
+broadcaster tuning/lifecycle (`video.test.ts`), and link parsing
+(`youtube.test.ts`). None of them opens a socket or calls YouTube.
 
 ## Structure
 
@@ -306,6 +360,7 @@ src/
   locales/      pt, en and es dictionaries
 assets/
   stream-ended.<lang>.png  "broadcast ended" card shown when the queue ends
+.github/workflows/docker-image.yml  multi-arch image published to GHCR
 vendor/
   openvertice-bot-sdk-0.3.1.tgz  old SDK tarball (historical; unused)
 ```
@@ -321,11 +376,11 @@ vendor/
   it comes from `autorVoz` (the caller's room); in that case the queue is
   cleared (it does not mix audio across rooms) and the video goes off.
 - **Video** is off by default and the mesh sends it once per peer: the cost
-  grows with resolution and frame rate (defaults are 1920×1080 at 30 fps,
-  5000 kbit/s; 1280×720 at 30 fps is much lighter). The picture follows the
+  grows with resolution and frame rate (defaults are 1280×720 at 30 fps,
+  3000 kbit/s; 1080p costs ~2× the CPU and ~5 Mbit/s). The picture follows the
   audio position; a pause longer than ~0.4 s re-seeks on resume, and a drift
-  above 2 s restarts it. `ffmpeg` needs `libvpx` (the Debian/Ubuntu builds
-  include it).
+  above 2 s restarts it. The encoder is paused when nobody else is in the room.
+  `ffmpeg` needs `libvpx` (the Debian/Ubuntu builds include it).
 - **`autorVoz` is a snapshot**: it means the room the person was in *at the
   instant of the message*. If they leave voice right after (or the room is not
   unlocked for the bot), the choice falls to the next hints.

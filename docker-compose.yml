@@ -31,6 +31,7 @@ services:
       # outra máquina, defina `VERTICE_URL_DOCKER` no `.env`.
       VERTICE_URL: ${VERTICE_URL_DOCKER:-http://host.docker.internal:8080}
       VERTICE_BOT_TOKEN: ${VERTICE_BOT_TOKEN}
+      NODE_ENV: production
 
     # Faz `host.docker.internal` resolver também no Linux (`host-gateway`); no
     # Docker Desktop ele já existe.

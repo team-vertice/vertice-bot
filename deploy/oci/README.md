@@ -72,12 +72,12 @@ esperada no log é `connected as @…` e `voice rooms unlocked: …`.
 ### Usar a imagem publicada pelo GitHub Actions (GHCR)
 
 O workflow `.github/workflows/docker-image.yml` publica `linux/amd64` e
-`linux/arm64` em `ghcr.io/vortex-sa/vertice-bot`. Em vez de compilar na VM:
+`linux/arm64` em `ghcr.io/team-vertice/vertice-bot`. Em vez de compilar na VM:
 
 ```bash
 echo "$GHCR_TOKEN" | docker login ghcr.io -u <usuario-github> --password-stdin
-docker pull ghcr.io/vortex-sa/vertice-bot:latest
-docker tag ghcr.io/vortex-sa/vertice-bot:latest vertice-bot:latest
+docker pull ghcr.io/team-vertice/vertice-bot:latest
+docker tag ghcr.io/team-vertice/vertice-bot:latest vertice-bot:latest
 docker compose -f docker-compose.oci.yml up -d --no-build
 ```
 
@@ -151,8 +151,8 @@ conectam). Os logs `[Voice]` mostram a falha de ICE.
   Ou, usando a imagem publicada pelo GitHub Actions:
 
   ```bash
-  docker pull ghcr.io/vortex-sa/vertice-bot:latest
-  docker tag ghcr.io/vortex-sa/vertice-bot:latest vertice-bot:latest
+  docker pull ghcr.io/team-vertice/vertice-bot:latest
+  docker tag ghcr.io/team-vertice/vertice-bot:latest vertice-bot:latest
   docker compose -f docker-compose.oci.yml up -d --no-build
   ```
 

@@ -11,7 +11,8 @@ const es = {
   "could_not_connect": "no se pudo conectar: {error}",
 
   "notify.play_failed": 'no se pudo reproducir "{title}": {error}',
-  "notify.queue_empty": "cola vacia",
+  "notify.now_playing": "reproduciendo ahora: {title}{author} ({duration})",
+  "notify.queue_finished": "la cola terminó",
 
   "play.empty": "envia un link o nombre: !play https://youtu.be/… [sala] | !play legion urbana",
   "play.link_error": "no se pudo abrir ese link: {error}",

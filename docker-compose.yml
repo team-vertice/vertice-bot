@@ -30,6 +30,7 @@ services:
       # conexão. O padrão vira o host que roda o compose; para um servidor em
       # outra máquina, defina `VERTICE_URL_DOCKER` no `.env`.
       VERTICE_URL: ${VERTICE_URL_DOCKER:-http://host.docker.internal:8080}
+      VERTICE_BOT_TOKEN: ${VERTICE_BOT_TOKEN}
 
     # Faz `host.docker.internal` resolver também no Linux (`host-gateway`); no
     # Docker Desktop ele já existe.

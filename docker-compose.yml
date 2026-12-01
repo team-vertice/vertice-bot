@@ -62,7 +62,7 @@ services:
   # PO token provider (yt-dlp). Fica só na rede do compose: `expose` não
   # publica a porta no host. O bot ainda não consome este serviço.
   bgutil-provider:
-    image: brainicism/bgutil-ytdlp-pot-provider:2.0.2
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
     container_name: bgutil-provider
     restart: unless-stopped
     expose:

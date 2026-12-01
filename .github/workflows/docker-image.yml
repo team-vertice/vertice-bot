@@ -35,7 +35,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # GHCR requires a lowercase repository name; this repository is Vortex-SA.
+      # GHCR requires a lowercase repository name (`GITHUB_REPOSITORY`).
       - name: Image name
         id: image
         shell: bash
